@@ -20,7 +20,7 @@ The trend chart uses estimated 1-rep max (Epley), so different weight × rep com
 
 ## Features
 
-- Workout days (default: Chest + Biceps, Shoulders + Back, Legs), editable
+- Routines (Chest + Biceps, Shoulders + Back, Legs) start empty: add the exercises you want, rename or add routines
 - ~75 built-in exercises with search (aliases like "rdl", "ohp"), plus custom exercises
 - Weights prefilled with next week's target; in-progress workouts survive a refresh
 - Per-exercise rep range, weight step, and manual "next weight" override

@@ -103,10 +103,7 @@ const LIBRARY = [
 const MUSCLES = ['chest', 'biceps', 'back', 'shoulders', 'legs', 'triceps', 'core'];
 
 const DEFAULT_DAYS = [
-  { id: 'd-chest-biceps', name: 'Chest + Biceps',
-    exercises: ['barbell-bench-press', 'incline-dumbbell-press', 'cable-fly', 'barbell-curl', 'hammer-curl', 'incline-dumbbell-curl'] },
-  { id: 'd-shoulders-back', name: 'Shoulders + Back',
-    exercises: ['seated-dumbbell-press', 'lateral-raise', 'rear-delt-fly', 'lat-pulldown', 'barbell-row', 'seated-cable-row'] },
-  { id: 'd-legs', name: 'Legs',
-    exercises: ['back-squat', 'romanian-deadlift', 'leg-press', 'lying-leg-curl', 'leg-extension', 'standing-calf-raise'] },
+  { id: 'd-chest-biceps', name: 'Chest + Biceps', exercises: [] },
+  { id: 'd-shoulders-back', name: 'Shoulders + Back', exercises: [] },
+  { id: 'd-legs', name: 'Legs', exercises: [] },
 ];

@@ -18,7 +18,7 @@ const e1rm = (w, r) => r > 0 ? w * (1 + r / 30) : 0; // Epley estimate
 /* ---------- state ---------- */
 function fresh() {
   return {
-    v: 1,
+    v: 2,
     settings: { repMin: 7, repMax: 10 },
     custom: [],          // user-created exercises
     prefs: {},           // per-exercise overrides {repMin, repMax, inc}
@@ -32,9 +32,22 @@ function fresh() {
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) { const d = JSON.parse(raw); return Object.assign(fresh(), d, { ui: Object.assign(fresh().ui, d.ui) }); }
+    if (raw) { const d = JSON.parse(raw); migrate(d); return Object.assign(fresh(), d, { ui: Object.assign(fresh().ui, d.ui) }); }
   } catch (e) { /* storage blocked or corrupt */ }
   return fresh();
+}
+// v1 shipped preset exercises in each routine; v2 starts routines empty.
+// Clear a routine only if it still holds the untouched v1 preset.
+function migrate(d) {
+  if ((d.v || 1) >= 2) return;
+  const V1 = {
+    'd-chest-biceps': 'barbell-bench-press,incline-dumbbell-press,cable-fly,barbell-curl,hammer-curl,incline-dumbbell-curl',
+    'd-shoulders-back': 'seated-dumbbell-press,lateral-raise,rear-delt-fly,lat-pulldown,barbell-row,seated-cable-row',
+    'd-legs': 'back-squat,romanian-deadlift,leg-press,lying-leg-curl,leg-extension,standing-calf-raise',
+  };
+  (d.days || []).forEach(x => { if (V1[x.id] === x.exercises.join()) x.exercises = []; });
+  if (d.draft && !Object.values(d.draft.entries || {}).some(e => e.sets.some(s => s.done))) d.draft = null;
+  d.v = 2;
 }
 let S = load();
 function save() {
@@ -198,7 +211,7 @@ function viewToday() {
       <label class="check"><input type="checkbox" class="sess-off" ${d.off ? 'checked' : ''}> off day — tired / underfed, don't count it</label>
       <button class="link edit-day">${edit ? 'done editing' : 'edit day'}</button>
     </div>`;
-  if (!list.length) h += `<p class="muted">No exercises on this day yet.</p>`;
+  if (!list.length) h += `<p class="muted">No exercises in this routine yet. Add the ones you want below.</p>`;
   list.forEach((exId, idx) => {
     const ex = exById(exId), a = analyze(exId), en = getEntry(d, exId), extra = !day.exercises.includes(exId);
     const rec = a.rec;
@@ -219,12 +232,12 @@ function viewToday() {
   });
   h += `<div class="add">
       <button class="link toggle-add">+ add exercise</button>
-      <div class="add-box" ${S.ui.adding ? '' : 'hidden'}>
+      <div class="add-box" ${S.ui.adding || !list.length ? '' : 'hidden'}>
         <input class="search add-q" placeholder="search, e.g. curl, rdl, lateral" value="${esc(S.ui.addQ || '')}">
         <div class="add-results">${addResults(day)}</div>
       </div>
     </div>
-    <div class="finish"><button class="btn finish-btn">finish workout</button><button class="link discard">discard</button></div>`;
+    ${list.length ? `<div class="finish"><button class="btn finish-btn">finish workout</button><button class="link discard">discard</button></div>` : ''}`;
   return h;
 }
 
@@ -238,7 +251,7 @@ function addResults(day) {
   if (!q.trim()) return '';
   const res = search(q).slice(0, 12);
   if (!res.length) return `<p class="muted">Nothing found. <a href="#exercises">Create a custom exercise</a>.</p>`;
-  return `<ul class="plain">${res.map(e => `<li data-add="${esc(e.id)}"><span>${esc(e.name)} <span class="muted">${esc(e.muscle)}</span></span><span><button class="link add-today">today</button> <button class="link add-always" ${day.exercises.includes(e.id) ? 'disabled' : ''}>every ${esc(day.name)}</button></span></li>`).join('')}</ul>`;
+  return `<ul class="plain">${res.map(e => `<li data-add="${esc(e.id)}"><span>${esc(e.name)} <span class="muted">${esc(e.muscle)}</span></span><span><button class="link add-always" ${day.exercises.includes(e.id) ? 'disabled' : ''}>add</button> <button class="link add-today">today only</button></span></li>`).join('')}</ul>`;
 }
 
 function viewHistory() {
