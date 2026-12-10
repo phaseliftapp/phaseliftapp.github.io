@@ -7,6 +7,7 @@
   --up: #1a8a3a;
   --down: #c2410c;
   --note: #fff6e5;
+  --done: #efefef;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -18,6 +19,7 @@
     --up: #4ade80;
     --down: #fb923c;
     --note: #2a2214;
+    --done: #222222;
   }
 }
 
@@ -95,12 +97,27 @@ input[type="date"] { color-scheme: light dark; }
 .tools { display: flex; gap: 16px; font-size: 15px; }
 
 .sets { margin: 8px 0 4px; }
-.set { display: flex; align-items: baseline; gap: 6px; padding: 3px 0; }
+.set { display: flex; align-items: center; gap: 6px; padding: 3px 0; position: relative; isolation: isolate; }
+/* grey band that sweeps from the checkbox (right) to the left edge when a set is ticked */
+.set::before {
+  content: ""; position: absolute; inset: 1px -8px; z-index: -1;
+  background: var(--done); transform: scaleX(0); transform-origin: right;
+  transition: transform .4s cubic-bezier(.2, .7, .2, 1);
+}
+.set.done::before { transform: scaleX(1); }
+.set input, .set .n { transition: color .3s; }
+.set.done input, .set.done .n { color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .set::before { transition: none; } }
 .set .n { color: var(--muted); width: 2ch; }
 .set .u { color: var(--muted); font-size: 14px; }
 .set .w { width: 7ch; text-align: right; }
 .set .r { width: 5ch; text-align: right; }
 .set .del-set { color: var(--muted); margin-left: 8px; }
+.set .done-set {
+  width: 30px; height: 30px; margin-left: 6px; padding: 0; line-height: 1;
+  border: 1.5px solid var(--line); border-radius: 0; background: var(--bg); color: var(--muted); cursor: pointer;
+}
+.set.done .done-set { background: var(--fg); border-color: var(--fg); color: var(--bg); }
 .ex-foot { display: flex; gap: 20px; font-size: 15px; margin-top: 4px; }
 .hint { color: var(--accent); font-size: 15px; margin: 4px 0 0; }
 .hint:empty { display: none; }

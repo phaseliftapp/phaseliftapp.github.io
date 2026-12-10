@@ -211,7 +211,7 @@ function viewToday() {
       <p class="why">${rec ? esc(rec.why) : `first time — pick a weight you can lift for ${a.cfg.repMin}–${a.cfg.repMax} reps`}</p>
       ${a.last ? `<p class="last">last ${esc(niceDate(a.last.date, { day: 'numeric', month: 'short' }))} · ${esc(setsText(a.last.sets))}${a.last.off ? ' · off day' : ''}</p>` : ''}
       <div class="sets">${en.sets.map((s, i) => `
-        <div class="set"><span class="n">${i + 1}</span><input class="w" data-i="${i}" inputmode="decimal" value="${esc(s.w)}" aria-label="weight set ${i + 1}"><span class="u">kg ×</span><input class="r" data-i="${i}" inputmode="numeric" value="${esc(s.r)}" placeholder="${rec && rec.k === 'hold' ? '' : a.cfg.repMin}" aria-label="reps set ${i + 1}"><span class="u">reps</span>${en.sets.length > 1 ? `<button class="link del-set" data-i="${i}" aria-label="remove set">×</button>` : ''}</div>`).join('')}
+        <div class="set${s.done ? ' done' : ''}"><span class="n">${i + 1}</span><input class="w" data-i="${i}" inputmode="decimal" value="${esc(s.w)}" aria-label="weight set ${i + 1}"><span class="u">kg ×</span><input class="r" data-i="${i}" inputmode="numeric" value="${esc(s.r)}" placeholder="${rec && rec.k === 'hold' ? '' : a.cfg.repMin}" aria-label="reps set ${i + 1}"><span class="u">reps</span><button class="done-set" data-i="${i}" aria-pressed="${!!s.done}" aria-label="mark set ${i + 1} done">✓</button>${en.sets.length > 1 ? `<button class="link del-set" data-i="${i}" aria-label="remove set">×</button>` : ''}</div>`).join('')}
       </div>
       <div class="ex-foot"><button class="link add-set">+ set</button><label class="check"><input type="checkbox" class="ex-off" ${en.off ? 'checked' : ''}> off day</label></div>
       <p class="hint">${esc(hintFor(exId))}</p>
@@ -409,6 +409,13 @@ app.addEventListener('click', ev => {
     en.sets.push({ w: l ? l.w : '', r: l ? l.r : '' }); en.touched = true; render();
     const inputs = app.querySelectorAll(`.ex[data-ex="${CSS.escape(exId)}"] .r`); inputs[inputs.length - 1].focus();
   }
+  else if (c.contains('done-set')) {
+    const en = S.draft.entries[exId], s = en.sets[+t.dataset.i];
+    if (!s.done && !(parseInt(s.r, 10) > 0)) return toast('Enter reps first');
+    s.done = !s.done; en.touched = true; save();
+    // toggle in place (no re-render) so only this row animates
+    t.closest('.set').classList.toggle('done', s.done); t.setAttribute('aria-pressed', s.done);
+  }
   else if (c.contains('del-set')) { const en = S.draft.entries[exId]; en.sets.splice(+t.dataset.i, 1); en.touched = true; render(); }
   else if (c.contains('edit-day')) { S.ui.edit = !S.ui.edit; render(); }
   else if (c.contains('mv')) {
@@ -482,11 +489,15 @@ app.addEventListener('submit', ev => {
 function finish() {
   const d = S.draft, day = currentDay();
   const entries = [];
+  let skipped = 0;
   for (const [exId, en] of Object.entries(d.entries)) {
-    const sets = en.sets.map(s => ({ w: num(s.w), r: parseInt(s.r, 10) })).filter(s => s.w !== null && s.r > 0);
+    const filled = en.sets.map(s => ({ w: num(s.w), r: parseInt(s.r, 10), done: s.done })).filter(s => s.w !== null && s.r > 0);
+    const sets = filled.filter(s => s.done).map(({ w, r }) => ({ w, r }));
+    skipped += filled.length - sets.length;
     if (sets.length) entries.push({ exId, sets, off: !!(en.off || d.off) });
   }
-  if (!entries.length) return toast('Enter reps for at least one set');
+  if (!entries.length) return toast('Tick ✓ the sets you completed');
+  if (skipped && !confirm(`${skipped} set${skipped > 1 ? 's' : ''} not ticked won't be saved. Finish anyway?`)) return;
   // keep the day's order
   const order = day.exercises.concat(d.extra);
   entries.sort((a, b) => order.indexOf(a.exId) - order.indexOf(b.exId));
