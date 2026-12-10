@@ -364,14 +364,16 @@ app.addEventListener('input', ev => {
   if (sec && (t.classList.contains('w') || t.classList.contains('r'))) {
     const exId = sec.dataset.ex, en = S.draft.entries[exId], i = +t.dataset.i;
     en.touched = true;
-    if (t.classList.contains('w')) {
-      const old = en.sets[i].w;
-      en.sets[i].w = t.value;
-      // later sets that still had the same weight follow along
-      for (let j = i + 1; j < en.sets.length; j++) {
-        if (en.sets[j].w === old && !en.sets[j].r) { en.sets[j].w = t.value; const el = sec.querySelector(`.w[data-i="${j}"]`); if (el) el.value = t.value; }
-      }
-    } else en.sets[i].r = t.value.replace(/\D/g, '');
+    const f = t.classList.contains('w') ? 'w' : 'r';
+    const v = f === 'r' ? t.value.replace(/\D/g, '') : t.value;
+    if (v !== t.value) t.value = v;
+    en.sets[i][f] = v;
+    en.sets[i]['m' + f] = true; // typed by hand: this set no longer copies the one above
+    // the sets below copy this value, up to the next set you've typed into yourself
+    for (let j = i + 1; j < en.sets.length && !en.sets[j]['m' + f]; j++) {
+      en.sets[j][f] = v;
+      const el = sec.querySelector(`.${f}[data-i="${j}"]`); if (el) el.value = v;
+    }
     sec.querySelector('.hint').textContent = hintFor(exId);
     save(); return;
   }
@@ -404,7 +406,7 @@ app.addEventListener('click', ev => {
   }
   else if (c.contains('add-set')) {
     const en = S.draft.entries[exId], l = en.sets[en.sets.length - 1];
-    en.sets.push({ w: l ? l.w : '', r: '' }); en.touched = true; render();
+    en.sets.push({ w: l ? l.w : '', r: l ? l.r : '' }); en.touched = true; render();
     const inputs = app.querySelectorAll(`.ex[data-ex="${CSS.escape(exId)}"] .r`); inputs[inputs.length - 1].focus();
   }
   else if (c.contains('del-set')) { const en = S.draft.entries[exId]; en.sets.splice(+t.dataset.i, 1); en.touched = true; render(); }
