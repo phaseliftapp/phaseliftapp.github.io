@@ -27,8 +27,8 @@
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0 auto;
-  max-width: 760px;
-  padding: 40px 16px 96px;
+  max-width: 430px; /* phone-width column on every screen */
+  padding: 24px 16px 96px;
   background: var(--bg);
   color: var(--fg);
   font: 16px/1.6 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -43,7 +43,7 @@ b { font-weight: 600; }
 
 header {
   display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
-  gap: 8px 24px; margin-bottom: 28px;
+  gap: 8px 24px; margin-bottom: 20px;
 }
 .brand { color: var(--fg); font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
 .brand:hover { text-decoration: none; }
@@ -82,7 +82,6 @@ input[type="date"] { color-scheme: light dark; }
 .days .sep { color: var(--muted); margin: 0 10px; }
 .day.on { color: var(--fg); font-weight: 600; }
 .meta { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; color: var(--muted); padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-.meta .edit-day { margin-left: auto; }
 .meta .check { white-space: normal; }
 
 .ex { padding: 16px 0; border-bottom: 1px solid var(--line); }
@@ -97,7 +96,7 @@ input[type="date"] { color-scheme: light dark; }
 .tools { display: flex; gap: 16px; font-size: 15px; }
 
 .sets { margin: 8px 0 4px; }
-.set { display: flex; align-items: center; gap: 6px; padding: 3px 0; position: relative; isolation: isolate; }
+.set { display: flex; align-items: center; gap: 8px; padding: 6px 0; position: relative; isolation: isolate; }
 /* grey band that sweeps from the checkbox (right) to the left edge when a set is ticked */
 .set::before {
   content: ""; position: absolute; inset: 1px -8px; z-index: -1;
@@ -110,11 +109,10 @@ input[type="date"] { color-scheme: light dark; }
 @media (prefers-reduced-motion: reduce) { .set::before { transition: none; } }
 .set .n { color: var(--muted); width: 2ch; }
 .set .u { color: var(--muted); font-size: 14px; }
-.set .w { width: 7ch; text-align: right; }
-.set .r { width: 5ch; text-align: right; }
-.set .del-set { color: var(--muted); margin-left: 8px; }
+.set .w, .set .r { flex: 1 1 0; min-width: 0; padding: 6px 4px; font-size: 17px; text-align: right; }
+.set .del-set { color: var(--muted); padding: 8px 4px; }
 .set .done-set {
-  width: 30px; height: 30px; margin-left: 6px; padding: 0; line-height: 1;
+  flex: none; width: 40px; height: 40px; padding: 0; line-height: 1; font-size: 18px;
   border: 1.5px solid var(--line); border-radius: 0; background: var(--bg); color: var(--muted); cursor: pointer;
 }
 .set.done .done-set { background: var(--fg); border-color: var(--fg); color: var(--bg); }
@@ -175,11 +173,6 @@ label.file { cursor: pointer; }
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
-@media (max-width: 520px) {
-  body { padding-top: 24px; }
-  header { margin-bottom: 20px; }
-  .meta .edit-day { margin-left: 0; }
-}
 ::placeholder { color: var(--muted); opacity: .45; }
 .chart figcaption span:first-child, .chart figcaption span:last-child { white-space: nowrap; }
 .set, .target, .last, ul.plain, .big, form input { font-variant-numeric: tabular-nums; }
