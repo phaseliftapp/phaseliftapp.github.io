@@ -1,2 +1,47 @@
 # PhaseLift
-PhaseLift: Progressive Overload
+
+PhaseLift: Progressive Overload.
+
+A minimal weight-training log that tells you what to lift next week, and doesn't let one bad week drag your targets down.
+
+## How progression works
+
+Each exercise has a **working weight** and a rep range (default 7–10, editable globally or per exercise).
+
+| Last session | Next week |
+|---|---|
+| Every set hit the top of the rep range | ↑ add one step (2.5 kg barbell, 2 kg dumbbell, 5 kg machine; editable) |
+| Best set inside the range | = same weight, beat your reps |
+| Below the minimum, or you dropped the weight | ↻ keep the working weight and retry it |
+| Two bad sessions in a row | ↓ step down to what you actually managed, then build back up |
+| Marked **off day** (tired, underfed) | kept in history, ignored for progression |
+
+The trend chart uses estimated 1-rep max (Epley), so different weight × rep combinations are comparable.
+
+## Features
+
+- Workout days (default: Chest + Biceps, Shoulders + Back, Legs), editable
+- ~75 built-in exercises with search (aliases like "rdl", "ohp"), plus custom exercises
+- Weights prefilled with next week's target; in-progress workouts survive a refresh
+- Per-exercise rep range, weight step, and manual "next weight" override
+- History, strength trend chart, JSON export / import
+- Light and dark mode, works at phone width
+
+## Run it
+
+No build step. Serve the folder with any static server:
+
+```bash
+python3 -m http.server 8765
+```
+
+Then open http://localhost:8765. It can also be hosted as-is on GitHub Pages.
+
+Data is stored in the browser's `localStorage`, so it stays on the device you log from. Use **export backup** in settings to move it or keep a copy.
+
+## Files
+
+- `index.html`: page shell
+- `style.css`: styles
+- `exercises.js`: exercise library, default weight steps, default workout days
+- `app.js`: progression engine, views and storage

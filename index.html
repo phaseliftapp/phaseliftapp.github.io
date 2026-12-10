@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PhaseLift</title>
+  <meta name="description" content="PhaseLift: a minimal progressive-overload log that tells you what to lift next week.">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inconsolata:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="#today">PhaseLift</a>
+    <nav>
+      <a href="#today" data-r="today">today</a>
+      <a href="#history" data-r="history">history</a>
+      <a href="#exercises" data-r="exercises">exercises</a>
+      <a href="#settings" data-r="settings">settings</a>
+    </nav>
+  </header>
+  <main id="app"></main>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="exercises.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

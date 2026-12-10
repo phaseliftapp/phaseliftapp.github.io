@@ -1,0 +1,519 @@
+(() => {
+'use strict';
+
+/* ---------- helpers ---------- */
+const KEY = 'liftlog.v1';
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const r2 = n => Math.round(n * 100) / 100;
+const fmt = n => (n == null || isNaN(n)) ? '–' : String(r2(n));
+const same = (a, b) => Math.abs(a - b) < 1e-6;
+const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
+const todayStr = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const niceDate = (s, opts = { weekday: 'short', day: 'numeric', month: 'short' }) =>
+  new Date(s + 'T00:00').toLocaleDateString(undefined, opts);
+const e1rm = (w, r) => r > 0 ? w * (1 + r / 30) : 0; // Epley estimate
+
+/* ---------- state ---------- */
+function fresh() {
+  return {
+    v: 1,
+    settings: { repMin: 7, repMax: 10 },
+    custom: [],          // user-created exercises
+    prefs: {},           // per-exercise overrides {repMin, repMax, inc}
+    days: JSON.parse(JSON.stringify(DEFAULT_DAYS)),
+    sessions: [],        // {id, date, createdAt, dayId, dayName, entries:[{exId, sets:[{w,r}], off}]}
+    overrides: [],       // manual "next weight" settings {id, exId, date, createdAt, w}
+    draft: null,
+    ui: { day: null },
+  };
+}
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) { const d = JSON.parse(raw); return Object.assign(fresh(), d, { ui: Object.assign(fresh().ui, d.ui) }); }
+  } catch (e) { /* storage blocked or corrupt */ }
+  return fresh();
+}
+let S = load();
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch (e) { toast('Could not save — browser storage is blocked'); }
+}
+
+const allEx = () => LIBRARY.concat(S.custom);
+function exById(id) {
+  return allEx().find(e => e.id === id) || { id, name: id, muscle: '?', equip: 'barbell', missing: true };
+}
+function cfg(id) {
+  const e = exById(id), p = S.prefs[id] || {};
+  return {
+    repMin: p.repMin ?? S.settings.repMin,
+    repMax: p.repMax ?? S.settings.repMax,
+    inc: p.inc ?? EQUIP_INC[e.equip] ?? 2.5,
+  };
+}
+const byTime = (a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.createdAt || 0) - (b.createdAt || 0);
+
+/* ---------- progression engine ----------
+   Replays every session for an exercise and keeps a "working weight":
+   - all sets at the working weight reach the top of the rep range  -> working weight goes up
+   - best set inside the range                                      -> same weight, beat your reps
+   - below the range, or you dropped the weight                      -> a "miss"; working weight is kept
+   - 2 misses in a row                                               -> working weight steps down
+   - sessions marked "off day" are kept in history but ignored here
+   So one bad week never drags your target down.                         */
+function analyze(id) {
+  const c = cfg(id);
+  const items = [];
+  for (const s of S.sessions) {
+    const e = s.entries.find(x => x.exId === id);
+    if (e && e.sets.length) items.push({ kind: 's', date: s.date, createdAt: s.createdAt, e });
+  }
+  for (const o of S.overrides) if (o.exId === id) items.push({ kind: 'o', date: o.date, createdAt: o.createdAt, w: o.w });
+  items.sort(byTime);
+
+  let working = null, misses = 0, missed = [], note = null, lastOff = false, last = null;
+  const points = [];
+
+  for (const it of items) {
+    if (it.kind === 'o') { working = it.w; misses = 0; missed = []; note = { k: 'manual' }; lastOff = false; continue; }
+    const sets = it.e.sets;
+    const top = Math.max(...sets.map(s => s.w));
+    const atTop = sets.filter(s => same(s.w, top));
+    const reps = atTop.map(s => s.r);
+    const best = Math.max(...reps);
+    const allTop = reps.every(r => r >= c.repMax);
+    last = { date: it.date, sets, top, best, off: !!it.e.off };
+    points.push({ date: it.date, v: Math.max(...sets.map(s => e1rm(s.w, s.r))), off: !!it.e.off });
+
+    if (it.e.off) { lastOff = true; continue; }
+    lastOff = false;
+
+    if (working === null) working = top;
+    if (top > working + 1e-6) {
+      if (best >= c.repMin) working = top;           // went heavier and made it: new baseline
+      else { note = { k: 'heavy', w: top }; continue; } // tried heavier, too much: nothing changes
+    }
+    if (same(top, working)) {
+      if (allTop) { working = r2(top + c.inc); misses = 0; missed = []; note = { k: 'up', from: top }; }
+      else if (best >= c.repMin) { misses = 0; missed = []; note = { k: 'hold', w: top, reps }; }
+      else { misses++; missed.push({ top, best }); note = { k: 'miss', w: top, best, date: it.date }; }
+    } else {
+      misses++; missed.push({ top, best }); note = { k: 'drop', w: top, date: it.date };
+    }
+    if (misses >= 2) {
+      const from = working;
+      const proven = missed.filter(m => m.best >= c.repMin && m.top < from).map(m => m.top);
+      working = Math.max(0, r2(proven.length ? Math.min(Math.max(...proven), from - c.inc) : from - c.inc));
+      misses = 0; missed = [];
+      note = { k: 'deload', from };
+    }
+  }
+
+  let rec = null;
+  if (working !== null) {
+    const kg = `${fmt(working)} kg`;
+    const why = {
+      up:     () => `hit ${c.repMax}+ reps on every set at ${fmt(note.from)} kg → add ${fmt(c.inc)} kg`,
+      hold:   () => `in range at ${fmt(note.w)} kg — same weight, add a rep. Go up once every set hits ${c.repMax}`,
+      miss:   () => `below ${c.repMin} reps on ${niceDate(note.date, { day: 'numeric', month: 'short' })} — one rough session doesn't count, retry ${kg}`,
+      drop:   () => `dropped to ${fmt(note.w)} kg on ${niceDate(note.date, { day: 'numeric', month: 'short' })} — not counted as a step back, retry ${kg}`,
+      deload: () => `missed ${fmt(note.from)} kg twice in a row → step back to ${kg} and build up again`,
+      heavy:  () => `${fmt(note.w)} kg was too heavy for ${c.repMin} reps — stay at ${kg}`,
+      manual: () => `weight set manually`,
+    };
+    const target = note && note.k === 'hold' ? `beat ${note.reps.join('·')}` : `${c.repMin}+ reps`;
+    const tag = !note ? '' : { up: '↑', hold: '=', miss: '↻', drop: '↻', deload: '↓', heavy: '=', manual: '•' }[note.k];
+    let text = note ? why[note.k]() : '';
+    if (lastOff) text = `last session marked off day, ignored · ` + text;
+    rec = { w: working, target, why: text, tag, k: note && note.k };
+  } else if (last) {
+    rec = { w: last.top, target: `${c.repMin}+ reps`, why: 'only off days logged so far', tag: '•', k: 'off' };
+  }
+  return { rec, last, points, cfg: c, misses };
+}
+
+function setsText(sets) {
+  // "60 × 10, 10, 9 · 50 × 12"
+  const groups = [];
+  for (const s of sets) {
+    const g = groups[groups.length - 1];
+    if (g && same(g.w, s.w)) g.r.push(s.r); else groups.push({ w: s.w, r: [s.r] });
+  }
+  return groups.map(g => `${fmt(g.w)} × ${g.r.join(', ')}`).join(' · ');
+}
+
+/* ---------- draft workout ---------- */
+function currentDay() {
+  return S.days.find(d => d.id === S.ui.day) || S.days.find(d => S.draft && d.id === S.draft.dayId) || S.days[0];
+}
+const draftHasReps = d => d && Object.values(d.entries).some(e => e.sets.some(s => num(s.r)));
+function getDraft(day) {
+  if (!S.draft || S.draft.dayId !== day.id) S.draft = { dayId: day.id, date: todayStr(), off: false, entries: {}, extra: [] };
+  if (!draftHasReps(S.draft)) S.draft.date = S.draft.date || todayStr();
+  return S.draft;
+}
+function getEntry(d, exId) {
+  let en = d.entries[exId];
+  if (!en || !en.touched) {
+    const a = analyze(exId);
+    const w = a.rec ? a.rec.w : '';
+    const n = a.last ? Math.max(1, Math.min(6, a.last.sets.length)) : 3;
+    en = d.entries[exId] = { sets: Array.from({ length: n }, () => ({ w: w === '' ? '' : String(w), r: '' })), off: en ? en.off : false, touched: false };
+  }
+  return en;
+}
+function hintFor(exId) {
+  const d = S.draft; if (!d) return '';
+  const en = d.entries[exId]; if (!en || en.off || d.off) return '';
+  const a = analyze(exId); if (!a.rec || a.rec.k === 'off') return '';
+  const done = en.sets.filter(s => num(s.r) && num(s.w) !== null).map(s => ({ w: num(s.w), r: num(s.r) }));
+  if (!done.length) return '';
+  const top = Math.max(...done.map(s => s.w));
+  const best = Math.max(...done.filter(s => same(s.w, top)).map(s => s.r));
+  if (top < a.rec.w - 1e-6 || best < a.cfg.repMin) return 'below plan — if you weren\'t feeling it, tick "off day" so this session is ignored';
+  return '';
+}
+
+/* ---------- views ---------- */
+const app = $('#app');
+
+function nav() {
+  const r = (location.hash.slice(1) || 'today').split('/')[0];
+  document.querySelectorAll('header nav a').forEach(a => a.classList.toggle('on', a.dataset.r === r || (r === 'ex' && a.dataset.r === 'exercises')));
+}
+
+function viewToday() {
+  const day = currentDay();
+  if (!day) return `<p>No workout days yet. <a href="#settings">Add one in settings</a>.</p>`;
+  const d = getDraft(day);
+  const list = day.exercises.concat(d.extra.filter(x => !day.exercises.includes(x)));
+  const edit = S.ui.edit;
+  let h = `<p class="days">${S.days.map(x => `<button class="link day ${x.id === day.id ? 'on' : ''}" data-day="${x.id}">${esc(x.name)}</button>`).join('<span class="sep">/</span>')}</p>`;
+  if (draftHasReps(d) && d.date !== todayStr()) h += `<p class="note">Unfinished workout from ${esc(niceDate(d.date))}. Finish or discard it below.</p>`;
+  h += `<div class="meta">
+      <label>date <input type="date" class="date" value="${esc(d.date)}" max="${todayStr()}"></label>
+      <label class="check"><input type="checkbox" class="sess-off" ${d.off ? 'checked' : ''}> off day — tired / underfed, don't count it</label>
+      <button class="link edit-day">${edit ? 'done editing' : 'edit day'}</button>
+    </div>`;
+  if (!list.length) h += `<p class="muted">No exercises on this day yet.</p>`;
+  list.forEach((exId, idx) => {
+    const ex = exById(exId), a = analyze(exId), en = getEntry(d, exId), extra = !day.exercises.includes(exId);
+    const rec = a.rec;
+    h += `<section class="ex" data-ex="${esc(exId)}">
+      <div class="ex-head">
+        <a class="ex-name" href="#ex/${encodeURIComponent(exId)}">${esc(ex.name)}</a>
+        ${rec ? `<span class="target"><span class="tag t-${rec.k}">${rec.tag}</span> ${fmt(rec.w)} kg × ${esc(rec.target)}</span>` : `<span class="target muted">new · ${a.cfg.repMin}–${a.cfg.repMax} reps</span>`}
+      </div>
+      ${edit ? `<p class="tools">${extra ? '<span class="muted">today only</span>' : `<button class="link mv" data-d="-1" ${idx === 0 ? 'disabled' : ''}>↑ up</button><button class="link mv" data-d="1" ${idx === day.exercises.length - 1 ? 'disabled' : ''}>↓ down</button>`}<button class="link rm">remove</button></p>` : ''}
+      <p class="why">${rec ? esc(rec.why) : `first time — pick a weight you can lift for ${a.cfg.repMin}–${a.cfg.repMax} reps`}</p>
+      ${a.last ? `<p class="last">last ${esc(niceDate(a.last.date, { day: 'numeric', month: 'short' }))} · ${esc(setsText(a.last.sets))}${a.last.off ? ' · off day' : ''}</p>` : ''}
+      <div class="sets">${en.sets.map((s, i) => `
+        <div class="set"><span class="n">${i + 1}</span><input class="w" data-i="${i}" inputmode="decimal" value="${esc(s.w)}" aria-label="weight set ${i + 1}"><span class="u">kg ×</span><input class="r" data-i="${i}" inputmode="numeric" value="${esc(s.r)}" placeholder="${rec && rec.k === 'hold' ? '' : a.cfg.repMin}" aria-label="reps set ${i + 1}"><span class="u">reps</span>${en.sets.length > 1 ? `<button class="link del-set" data-i="${i}" aria-label="remove set">×</button>` : ''}</div>`).join('')}
+      </div>
+      <div class="ex-foot"><button class="link add-set">+ set</button><label class="check"><input type="checkbox" class="ex-off" ${en.off ? 'checked' : ''}> off day</label></div>
+      <p class="hint">${esc(hintFor(exId))}</p>
+    </section>`;
+  });
+  h += `<div class="add">
+      <button class="link toggle-add">+ add exercise</button>
+      <div class="add-box" ${S.ui.adding ? '' : 'hidden'}>
+        <input class="search add-q" placeholder="search, e.g. curl, rdl, lateral" value="${esc(S.ui.addQ || '')}">
+        <div class="add-results">${addResults(day)}</div>
+      </div>
+    </div>
+    <div class="finish"><button class="btn finish-btn">finish workout</button><button class="link discard">discard</button></div>`;
+  return h;
+}
+
+function search(q) {
+  const t = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!t.length) return [];
+  return allEx().filter(e => { const hay = `${e.name} ${e.muscle} ${e.equip} ${e.aliases || ''}`.toLowerCase(); return t.every(x => hay.includes(x)); });
+}
+function addResults(day) {
+  const q = S.ui.addQ || '';
+  if (!q.trim()) return '';
+  const res = search(q).slice(0, 12);
+  if (!res.length) return `<p class="muted">Nothing found. <a href="#exercises">Create a custom exercise</a>.</p>`;
+  return `<ul class="plain">${res.map(e => `<li data-add="${esc(e.id)}"><span>${esc(e.name)} <span class="muted">${esc(e.muscle)}</span></span><span><button class="link add-today">today</button> <button class="link add-always" ${day.exercises.includes(e.id) ? 'disabled' : ''}>every ${esc(day.name)}</button></span></li>`).join('')}</ul>`;
+}
+
+function viewHistory() {
+  const ss = S.sessions.slice().sort(byTime).reverse();
+  if (!ss.length) return `<h2>History</h2><p class="muted">Nothing logged yet.</p>`;
+  return `<h2>History</h2>` + ss.map(s => `
+    <section class="sess">
+      <div class="ex-head"><span><b>${esc(niceDate(s.date))}</b> · ${esc(s.dayName || '')}</span><button class="link del-sess" data-id="${s.id}">delete</button></div>
+      <ul class="plain">${s.entries.map(e => `<li><a href="#ex/${encodeURIComponent(e.exId)}">${esc(exById(e.exId).name)}</a><span class="muted">${esc(setsText(e.sets))}${e.off ? ' · off' : ''}</span></li>`).join('')}</ul>
+    </section>`).join('');
+}
+
+function viewExercises() {
+  const q = S.ui.exQ || '';
+  return `<h2>Exercises</h2>
+    <input class="search ex-q" placeholder="search ${allEx().length} exercises" value="${esc(q)}">
+    <div class="ex-list">${exList(q)}</div>
+    <h3>Create custom exercise</h3>
+    <form class="custom">
+      <input name="name" placeholder="name" required maxlength="60">
+      <select name="muscle">${MUSCLES.map(m => `<option>${m}</option>`).join('')}</select>
+      <select name="equip">${Object.keys(EQUIP_INC).map(m => `<option>${m}</option>`).join('')}</select>
+      <button class="btn">add</button>
+    </form>`;
+}
+function exList(q) {
+  const list = q.trim() ? search(q) : allEx();
+  if (!list.length) return `<p class="muted">Nothing found — create it below.</p>`;
+  return MUSCLES.concat('?').map(m => {
+    const xs = list.filter(e => (MUSCLES.includes(e.muscle) ? e.muscle : '?') === m);
+    if (!xs.length) return '';
+    return `<h3>${m === '?' ? 'other' : m}</h3><ul class="plain">${xs.map(e => {
+      const a = analyze(e.id);
+      return `<li><a href="#ex/${encodeURIComponent(e.id)}">${esc(e.name)}</a><span class="muted">${a.rec ? `next ${fmt(a.rec.w)} kg` : esc(e.equip)}</span></li>`;
+    }).join('')}</ul>`;
+  }).join('');
+}
+
+function chart(points) {
+  const ps = points.filter(p => p.v > 0);
+  if (ps.length < 2) return `<p class="muted">Log two sessions to see your strength trend.</p>`;
+  const W = 600, H = 140, P = 8;
+  const vs = ps.map(p => p.v), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+  const x = i => P + i * (W - 2 * P) / (ps.length - 1);
+  const y = v => H - P - (v - lo) / span * (H - 2 * P);
+  const line = ps.map((p, i) => p.off ? null : `${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).filter(Boolean).join(' ');
+  return `<figure class="chart">
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="estimated one-rep max over time">
+      <polyline points="${line}" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+    </svg>
+    <div class="dots">${ps.map((p, i) => `<span class="dot ${p.off ? 'off' : ''} ${i === ps.length - 1 ? 'now' : ''}" style="left:${(x(i) / W * 100).toFixed(2)}%;top:${(y(p.v) / H * 100).toFixed(2)}%" title="${esc(niceDate(p.date))}: ${fmt(p.v)} kg${p.off ? ' (off day)' : ''}"></span>`).join('')}</div>
+    <figcaption><span>${esc(niceDate(ps[0].date, { day: 'numeric', month: 'short' }))}</span><span>estimated 1-rep max · ${fmt(lo)}–${fmt(hi)} kg · hollow = off day</span><span>${esc(niceDate(ps[ps.length - 1].date, { day: 'numeric', month: 'short' }))}</span></figcaption>
+  </figure>`;
+}
+
+function viewExercise(id) {
+  const ex = exById(id), a = analyze(id), c = a.cfg, p = S.prefs[id] || {};
+  const hist = S.sessions.filter(s => s.entries.some(e => e.exId === id)).sort(byTime).reverse();
+  return `<p><a href="#exercises">← exercises</a></p>
+    <h2>${esc(ex.name)}</h2>
+    <p class="muted">${esc(ex.muscle)} · ${esc(ex.equip)}${ex.equip === 'dumbbell' ? ' · log weight per dumbbell' : ''}${ex.equip === 'bodyweight' ? ' · log added weight, 0 if none' : ''}</p>
+    ${a.rec ? `<p class="big"><span class="tag t-${a.rec.k}">${a.rec.tag}</span> next: <b>${fmt(a.rec.w)} kg × ${esc(a.rec.target)}</b></p><p class="why">${esc(a.rec.why)}</p>` : `<p class="muted">No sessions yet.</p>`}
+    ${chart(a.points)}
+    <h3>Settings for this exercise</h3>
+    <form class="prefs" data-ex="${esc(id)}">
+      <label>rep range <input name="repMin" inputmode="numeric" value="${p.repMin ?? ''}" placeholder="${S.settings.repMin}"> – <input name="repMax" inputmode="numeric" value="${p.repMax ?? ''}" placeholder="${S.settings.repMax}"></label>
+      <label>increase by <input name="inc" inputmode="decimal" value="${p.inc ?? ''}" placeholder="${fmt(EQUIP_INC[ex.equip] ?? 2.5)}"> kg</label>
+      <button class="btn">save</button>
+    </form>
+    <form class="override" data-ex="${esc(id)}">
+      <label>set next weight yourself <input name="w" inputmode="decimal" placeholder="${a.rec ? fmt(a.rec.w) : 'kg'}"> kg</label>
+      <button class="btn">set</button>
+    </form>
+    <p class="muted small">Using ${c.repMin}–${c.repMax} reps, +${fmt(c.inc)} kg steps. Blank fields use the defaults.</p>
+    <h3>On these days</h3>
+    <p>${S.days.map(d => `<label class="check"><input type="checkbox" class="on-day" data-day="${d.id}" data-ex="${esc(id)}" ${d.exercises.includes(id) ? 'checked' : ''}> ${esc(d.name)}</label>`).join(' ')}</p>
+    <h3>History</h3>
+    ${hist.length ? `<ul class="plain">${hist.map(s => { const e = s.entries.find(x => x.exId === id); return `<li><span>${esc(niceDate(s.date))}</span><span class="muted">${esc(setsText(e.sets))}${e.off ? ' · off day' : ''}</span></li>`; }).join('')}</ul>` : `<p class="muted">Nothing yet.</p>`}
+    ${ex.missing ? '' : (S.custom.some(e => e.id === id) ? `<p><button class="link danger del-custom" data-ex="${esc(id)}">delete this custom exercise</button></p>` : '')}`;
+}
+
+function viewSettings() {
+  return `<h2>Settings</h2>
+    <form class="defaults">
+      <label>default rep range <input name="repMin" inputmode="numeric" value="${S.settings.repMin}"> – <input name="repMax" inputmode="numeric" value="${S.settings.repMax}"></label>
+      <button class="btn">save</button>
+    </form>
+    <h3>Workout days</h3>
+    <ul class="plain days-edit">${S.days.map(d => `<li><input class="day-name" data-day="${d.id}" value="${esc(d.name)}" maxlength="40"><span class="muted">${d.exercises.length} exercises <button class="link danger del-day" data-day="${d.id}">delete</button></span></li>`).join('')}</ul>
+    <p><button class="link add-day">+ add day</button></p>
+    <h3>Data</h3>
+    <p class="muted small">Everything is saved in this browser only. Export a backup now and then, and import it on another device.</p>
+    <p><button class="link export">export backup</button> · <label class="link file">import backup<input type="file" accept="application/json" class="import" hidden></label> · <button class="link danger reset">erase everything</button></p>
+    <h3>How progression works</h3>
+    <ol class="how">
+      <li>Each exercise has a <b>working weight</b> and a rep range (default ${S.settings.repMin}–${S.settings.repMax}).</li>
+      <li><b>Every set hits the top of the range</b> → next time add one step (2.5 kg barbell, 2 kg dumbbell, 5 kg machine; change per exercise).</li>
+      <li><b>Best set is inside the range</b> → same weight, try to beat your reps.</li>
+      <li><b>Bad day</b> — fewer reps than the minimum, or you dropped the weight → your working weight is kept. Next week you retry it.</li>
+      <li><b>Two bad sessions in a row</b> → the working weight steps down to what you actually managed, then builds up again.</li>
+      <li>Tick <b>off day</b> when you were tired or underfed: the session stays in history but is ignored for progression.</li>
+      <li>The trend chart uses estimated 1-rep max, so 8 kg × 7 and 6 kg × 12 are comparable.</li>
+    </ol>`;
+}
+
+function render() {
+  nav();
+  const [r, arg] = (location.hash.slice(1) || 'today').split('/');
+  const views = { today: viewToday, history: viewHistory, exercises: viewExercises, settings: viewSettings, ex: () => viewExercise(decodeURIComponent(arg || '')) };
+  app.innerHTML = (views[r] || viewToday)();
+  save();
+}
+
+/* ---------- events ---------- */
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+app.addEventListener('input', ev => {
+  const t = ev.target, sec = t.closest('.ex');
+  if (sec && (t.classList.contains('w') || t.classList.contains('r'))) {
+    const exId = sec.dataset.ex, en = S.draft.entries[exId], i = +t.dataset.i;
+    en.touched = true;
+    if (t.classList.contains('w')) {
+      const old = en.sets[i].w;
+      en.sets[i].w = t.value;
+      // later sets that still had the same weight follow along
+      for (let j = i + 1; j < en.sets.length; j++) {
+        if (en.sets[j].w === old && !en.sets[j].r) { en.sets[j].w = t.value; const el = sec.querySelector(`.w[data-i="${j}"]`); if (el) el.value = t.value; }
+      }
+    } else en.sets[i].r = t.value.replace(/\D/g, '');
+    sec.querySelector('.hint').textContent = hintFor(exId);
+    save(); return;
+  }
+  if (t.classList.contains('add-q')) { S.ui.addQ = t.value; $('.add-results').innerHTML = addResults(currentDay()); return; }
+  if (t.classList.contains('ex-q')) { S.ui.exQ = t.value; $('.ex-list').innerHTML = exList(t.value); return; }
+});
+
+app.addEventListener('change', ev => {
+  const t = ev.target;
+  if (t.classList.contains('date')) { S.draft.date = t.value || todayStr(); save(); }
+  else if (t.classList.contains('sess-off')) { S.draft.off = t.checked; render(); }
+  else if (t.classList.contains('ex-off')) { const en = S.draft.entries[t.closest('.ex').dataset.ex]; en.off = t.checked; en.touched = true; render(); }
+  else if (t.classList.contains('day-name')) { const d = S.days.find(x => x.id === t.dataset.day); d.name = t.value.trim() || d.name; save(); }
+  else if (t.classList.contains('on-day')) {
+    const d = S.days.find(x => x.id === t.dataset.day), id = t.dataset.ex;
+    d.exercises = t.checked ? d.exercises.concat(id) : d.exercises.filter(x => x !== id); save();
+  }
+  else if (t.classList.contains('import')) importFile(t.files[0]);
+});
+
+app.addEventListener('click', ev => {
+  const t = ev.target.closest('button'); if (!t) return;
+  const sec = t.closest('.ex'), exId = sec && sec.dataset.ex;
+  const day = currentDay();
+  const c = t.classList;
+
+  if (c.contains('day')) {
+    if (S.draft && S.draft.dayId !== t.dataset.day && draftHasReps(S.draft) && !confirm('Discard the unfinished workout?')) return;
+    S.ui.day = t.dataset.day; S.ui.adding = false; render();
+  }
+  else if (c.contains('add-set')) {
+    const en = S.draft.entries[exId], l = en.sets[en.sets.length - 1];
+    en.sets.push({ w: l ? l.w : '', r: '' }); en.touched = true; render();
+    const inputs = app.querySelectorAll(`.ex[data-ex="${CSS.escape(exId)}"] .r`); inputs[inputs.length - 1].focus();
+  }
+  else if (c.contains('del-set')) { const en = S.draft.entries[exId]; en.sets.splice(+t.dataset.i, 1); en.touched = true; render(); }
+  else if (c.contains('edit-day')) { S.ui.edit = !S.ui.edit; render(); }
+  else if (c.contains('mv')) {
+    const i = day.exercises.indexOf(exId), j = i + +t.dataset.d;
+    if (j >= 0 && j < day.exercises.length) { [day.exercises[i], day.exercises[j]] = [day.exercises[j], day.exercises[i]]; render(); }
+  }
+  else if (c.contains('rm')) {
+    day.exercises = day.exercises.filter(x => x !== exId);
+    S.draft.extra = S.draft.extra.filter(x => x !== exId); delete S.draft.entries[exId]; render();
+  }
+  else if (c.contains('toggle-add')) { S.ui.adding = !S.ui.adding; render(); if (S.ui.adding) $('.add-q').focus(); }
+  else if (c.contains('add-today') || c.contains('add-always')) {
+    const id = t.closest('[data-add]').dataset.add;
+    if (c.contains('add-always')) { if (!day.exercises.includes(id)) day.exercises.push(id); }
+    else if (!day.exercises.includes(id) && !S.draft.extra.includes(id)) S.draft.extra.push(id);
+    S.ui.addQ = ''; S.ui.adding = false; render(); toast(`Added ${exById(id).name}`);
+  }
+  else if (c.contains('finish-btn')) finish();
+  else if (c.contains('discard')) {
+    if (!draftHasReps(S.draft) || confirm('Discard this workout?')) { S.draft = null; render(); }
+  }
+  else if (c.contains('del-sess')) {
+    if (confirm('Delete this session? This cannot be undone.')) { S.sessions = S.sessions.filter(s => s.id !== t.dataset.id); render(); }
+  }
+  else if (c.contains('add-day')) { S.days.push({ id: 'd-' + uid(), name: 'New day', exercises: [] }); render(); }
+  else if (c.contains('del-day')) {
+    const d = S.days.find(x => x.id === t.dataset.day);
+    if (confirm(`Delete "${d.name}"? Logged sessions stay in history.`)) { S.days = S.days.filter(x => x !== d); if (S.ui.day === d.id) S.ui.day = null; if (S.draft && S.draft.dayId === d.id) S.draft = null; render(); }
+  }
+  else if (c.contains('export')) exportData();
+  else if (c.contains('reset')) {
+    if (confirm('Erase all workouts, settings and custom exercises? Export a backup first if unsure.')) { S = fresh(); render(); toast('Erased'); }
+  }
+  else if (c.contains('del-custom')) {
+    const id = t.dataset.ex;
+    if (confirm('Delete this exercise? Its logged sets stay in history.')) {
+      S.custom = S.custom.filter(e => e.id !== id); S.days.forEach(d => d.exercises = d.exercises.filter(x => x !== id));
+      location.hash = '#exercises';
+    }
+  }
+});
+
+app.addEventListener('submit', ev => {
+  ev.preventDefault();
+  const f = ev.target, fd = new FormData(f), c = f.classList;
+  const int = k => { const n = parseInt(fd.get(k), 10); return isNaN(n) ? undefined : n; };
+  if (c.contains('custom')) {
+    const name = String(fd.get('name')).trim(); if (!name) return;
+    const e = { id: 'c-' + uid(), name, muscle: fd.get('muscle'), equip: fd.get('equip'), aliases: '' };
+    S.custom.push(e); save(); location.hash = '#ex/' + encodeURIComponent(e.id); toast('Exercise created');
+  }
+  else if (c.contains('prefs')) {
+    const id = f.dataset.ex, p = { repMin: int('repMin'), repMax: int('repMax'), inc: num(fd.get('inc')) ?? undefined };
+    if (p.repMin && p.repMax && p.repMin > p.repMax) return toast('Min reps must be ≤ max reps');
+    Object.keys(p).forEach(k => (p[k] === undefined || p[k] <= 0) && delete p[k]);
+    if (Object.keys(p).length) S.prefs[id] = p; else delete S.prefs[id];
+    render(); toast('Saved');
+  }
+  else if (c.contains('override')) {
+    const w = num(fd.get('w')); if (w === null || w < 0) return toast('Enter a weight');
+    S.overrides.push({ id: uid(), exId: f.dataset.ex, date: todayStr(), createdAt: Date.now(), w: r2(w) });
+    render(); toast(`Next target set to ${fmt(w)} kg`);
+  }
+  else if (c.contains('defaults')) {
+    const a = int('repMin'), b = int('repMax');
+    if (!a || !b || a > b) return toast('Enter a valid range, e.g. 7 – 10');
+    S.settings.repMin = a; S.settings.repMax = b; render(); toast('Saved');
+  }
+});
+
+function finish() {
+  const d = S.draft, day = currentDay();
+  const entries = [];
+  for (const [exId, en] of Object.entries(d.entries)) {
+    const sets = en.sets.map(s => ({ w: num(s.w), r: parseInt(s.r, 10) })).filter(s => s.w !== null && s.r > 0);
+    if (sets.length) entries.push({ exId, sets, off: !!(en.off || d.off) });
+  }
+  if (!entries.length) return toast('Enter reps for at least one set');
+  // keep the day's order
+  const order = day.exercises.concat(d.extra);
+  entries.sort((a, b) => order.indexOf(a.exId) - order.indexOf(b.exId));
+  S.sessions.push({ id: uid(), date: d.date || todayStr(), createdAt: Date.now(), dayId: day.id, dayName: day.name, entries });
+  S.draft = null; render(); scrollTo(0, 0);
+  toast(`Saved ${entries.length} exercise${entries.length > 1 ? 's' : ''} · next targets updated`);
+}
+
+function exportData() {
+  const data = Object.assign({}, S, { ui: undefined });
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `phaselift-${todayStr()}.json`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function importFile(file) {
+  if (!file) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const d = JSON.parse(rd.result);
+      if (!d || !Array.isArray(d.sessions) || !Array.isArray(d.days)) throw new Error('bad file');
+      if (!confirm(`Replace current data with this backup (${d.sessions.length} sessions)?`)) return;
+      S = Object.assign(fresh(), d, { ui: fresh().ui }); render(); toast('Backup imported');
+    } catch (e) { toast('That file is not a PhaseLift backup'); }
+  };
+  rd.readAsText(file);
+}
+
+window.addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
+render();
+})();
