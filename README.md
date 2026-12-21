@@ -20,8 +20,8 @@ The trend chart uses estimated 1-rep max (Epley), so different weight × rep com
 
 ## Features
 
-- Pick a routine or create your own from the Today screen; rename or delete it under **edit routine**
-- Start a workout to log sets, then finish it to save and update next week's targets
+- Create a routine (name + exercises), pick it on the Today screen, then start the workout; rename or delete it under **edit routine**
+- Add or remove exercises mid-workout; at finish, choose to update the routine or keep the change to that workout only
 - ~75 built-in exercises with search (aliases like "rdl", "ohp"), plus custom exercises
 - Weights prefilled with next week's target; in-progress workouts survive a refresh
 - Per-exercise rep range, weight step, and manual "next weight" override

@@ -160,14 +160,18 @@ function setsText(sets) {
 
 /* ---------- draft workout ---------- */
 function currentDay() {
-  return S.days.find(d => d.id === S.ui.day) || S.days.find(d => S.draft && d.id === S.draft.dayId) || S.days[0];
+  return S.ui.creating || S.days.find(d => d.id === S.ui.day) || S.days.find(d => S.draft && d.id === S.draft.dayId) || S.days[0];
 }
 const draftHasReps = d => d && Object.values(d.entries).some(e => e.sets.some(s => num(s.r)));
 function getDraft(day) {
-  if (!S.draft || S.draft.dayId !== day.id) S.draft = { dayId: day.id, date: todayStr(), off: false, entries: {}, extra: [] };
-  if (draftHasReps(S.draft)) S.draft.started = true; // workouts logged before the start button existed
-  return S.draft;
+  if (!S.draft || S.draft.dayId !== day.id) S.draft = { dayId: day.id, date: todayStr(), off: false, entries: {} };
+  const d = S.draft;
+  if (draftHasReps(d)) d.started = true; // workouts logged before the start button existed
+  // a live workout has its own exercise list, so changes don't touch the routine until you choose to at finish
+  if (d.started && !d.list) d.list = [...new Set(day.exercises.concat(d.extra || []))];
+  return d;
 }
+const exerciseList = day => S.draft && S.draft.started ? S.draft.list : day.exercises;
 function getEntry(d, exId) {
   let en = d.entries[exId];
   if (!en || !en.touched) {
@@ -198,41 +202,42 @@ function nav() {
   document.querySelectorAll('header nav a').forEach(a => a.classList.toggle('on', a.dataset.r === r || (r === 'ex' && a.dataset.r === 'exercises')));
 }
 
-// picker for the saved routines; becomes a name field while creating or editing one
-function routineBar(day) {
-  if (!day || S.ui.newDay) return `<form class="routine new-routine"><input name="name" placeholder="routine name" aria-label="routine name" required maxlength="40"><button class="btn">create</button>${day ? '<button type="button" class="link new-day">cancel</button>' : ''}</form>`;
-  if (S.ui.edit) return `<div class="routine"><input class="day-name" data-day="${day.id}" value="${esc(day.name)}" aria-label="routine name" maxlength="40"><button class="link danger del-day" data-day="${day.id}">delete</button></div>`;
+// top of Today: name field while creating or editing, title during a workout, otherwise the picker
+function routineBar(day, live) {
+  if (live) return `<h2>${esc(day.name)}</h2>`;
+  const creating = day === S.ui.creating;
+  if (creating || S.ui.edit) return `<div class="routine"><input class="day-name" value="${esc(day.name)}" placeholder="routine name" aria-label="routine name" maxlength="40">${creating ? '' : `<button class="link danger del-day" data-day="${day.id}">delete</button>`}</div>`;
   return `<div class="routine"><select class="pick-day" aria-label="routine">${S.days.map(x => `<option value="${x.id}" ${x === day ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button class="link new-day">+ new</button></div>`;
 }
-// switching routine starts a new draft, so check before dropping logged sets
-const canLeaveDraft = () => !draftHasReps(S.draft) || confirm('Discard the unfinished workout?');
-function openRoutine(id) { Object.assign(S.ui, { day: id, adding: false, edit: false, newDay: false }); render(); }
+function openRoutine(id) { Object.assign(S.ui, { day: id, adding: false, edit: false, creating: null }); render(); }
 
 function viewToday() {
   const day = currentDay();
-  if (!day) return routineBar() + `<p class="muted">No routines yet. Name your first one above.</p>`;
+  if (!day) return `<p class="muted">No routines yet.</p><div class="finish"><button class="btn new-day">create routine</button></div>`;
   const d = getDraft(day);
-  const list = day.exercises.concat(d.extra.filter(x => !day.exercises.includes(x)));
-  const edit = S.ui.edit;
-  let h = routineBar(day);
+  const list = exerciseList(day), creating = day === S.ui.creating, edit = creating || S.ui.edit;
+  const actions = creating ? '<button class="btn create-day">create routine</button><button class="link discard cancel-day">delete</button>'
+    : d.started ? '<button class="btn finish-btn">finish workout</button><button class="link discard discard-btn">discard</button>'
+    : list.length && !edit ? '<button class="btn start-btn">start workout</button>' : '';
+  let h = routineBar(day, d.started);
   if (draftHasReps(d) && d.date !== todayStr()) h += `<p class="note">Unfinished workout from ${esc(niceDate(d.date))}. Finish or discard it.</p>`;
-  h += `<div class="finish">${d.started ? '<button class="btn finish-btn">finish workout</button><button class="link discard">discard</button>' : '<button class="btn start-btn">start workout</button>'}</div>
-    <div class="meta">${d.started ? `
+  if (actions) h += `<div class="finish">${actions}</div>`;
+  if (!creating) h += `<div class="meta">${d.started ? `
       <label>date <input type="date" class="date" value="${esc(d.date)}" max="${todayStr()}"></label>
       <label class="check"><input type="checkbox" class="sess-off" ${d.off ? 'checked' : ''}> off day — tired / underfed, don't count it</label>` : ''}
-      <button class="link edit-day">${edit ? 'done editing' : 'edit routine'}</button>
+      <button class="link edit-day">${edit ? 'done editing' : d.started ? 'edit exercises' : 'edit routine'}</button>
     </div>`;
   if (!list.length) h += `<p class="muted">No exercises in this routine yet. Add the ones you want below.</p>`;
   list.forEach((exId, idx) => {
-    const ex = exById(exId), a = analyze(exId), en = getEntry(d, exId), extra = !day.exercises.includes(exId);
+    const ex = exById(exId), a = analyze(exId), en = getEntry(d, exId);
     const rec = a.rec;
     h += `<section class="ex" data-ex="${esc(exId)}">
       <div class="ex-head">
         <a class="ex-name" href="#ex/${encodeURIComponent(exId)}">${esc(ex.name)}</a>
-        ${rec ? `<span class="target"><span class="tag t-${rec.k}">${rec.tag}</span> ${fmt(rec.w)} kg × ${esc(rec.target)}</span>` : `<span class="target muted">new · ${a.cfg.repMin}–${a.cfg.repMax} reps</span>`}
+        ${rec ? `<span class="target"><span class="tag t-${rec.k}">${rec.tag}</span> ${fmt(rec.w)} kg × ${esc(rec.target)}</span>` : ''}
       </div>
-      ${edit ? `<p class="tools">${extra ? '<span class="muted">today only</span>' : `<button class="link mv" data-d="-1" ${idx === 0 ? 'disabled' : ''}>↑ up</button><button class="link mv" data-d="1" ${idx === day.exercises.length - 1 ? 'disabled' : ''}>↓ down</button>`}<button class="link rm">remove</button></p>` : ''}
-      <p class="why">${rec ? esc(rec.why) : `first time — pick a weight you can lift for ${a.cfg.repMin}–${a.cfg.repMax} reps`}</p>
+      ${edit ? `<p class="tools"><button class="link mv" data-d="-1" ${idx === 0 ? 'disabled' : ''}>↑ up</button><button class="link mv" data-d="1" ${idx === list.length - 1 ? 'disabled' : ''}>↓ down</button><button class="link rm">remove</button></p>` : ''}
+      ${rec ? `<p class="why">${esc(rec.why)}</p>` : ''}
       ${a.last ? `<p class="last">last ${esc(niceDate(a.last.date, { day: 'numeric', month: 'short' }))} · ${esc(setsText(a.last.sets))}${a.last.off ? ' · off day' : ''}</p>` : ''}
       ${d.started ? `<div class="sets">${en.sets.map((s, i) => `
         <div class="set${s.done ? ' done' : ''}"><span class="n">${i + 1}</span><input class="w" data-i="${i}" inputmode="decimal" value="${esc(s.w)}" aria-label="weight set ${i + 1}"><span class="u">kg ×</span><input class="r" data-i="${i}" inputmode="numeric" value="${esc(s.r)}" placeholder="${rec && rec.k === 'hold' ? '' : a.cfg.repMin}" aria-label="reps set ${i + 1}"><span class="u">reps</span><button class="done-set" data-i="${i}" aria-pressed="${!!s.done}" aria-label="mark set ${i + 1} done">✓</button>${en.sets.length > 1 ? `<button class="link del-set" data-i="${i}" aria-label="remove set">×</button>` : ''}</div>`).join('')}
@@ -261,7 +266,7 @@ function addResults(day) {
   if (!q.trim()) return '';
   const res = search(q).slice(0, 12);
   if (!res.length) return `<p class="muted">Nothing found. <a href="#exercises">Create a custom exercise</a>.</p>`;
-  return `<ul class="plain">${res.map(e => `<li data-add="${esc(e.id)}"><span>${esc(e.name)} <span class="muted">${esc(e.muscle)}</span></span><span><button class="link add-always" ${day.exercises.includes(e.id) ? 'disabled' : ''}>add</button> <button class="link add-today">today only</button></span></li>`).join('')}</ul>`;
+  return `<ul class="plain">${res.map(e => `<li data-add="${esc(e.id)}"><span>${esc(e.name)} <span class="muted">${esc(e.muscle)}</span></span><button class="link add-ex" ${exerciseList(day).includes(e.id) ? 'disabled' : ''}>add</button></li>`).join('')}</ul>`;
 }
 
 function viewHistory() {
@@ -397,6 +402,7 @@ app.addEventListener('input', ev => {
     sec.querySelector('.hint').textContent = hintFor(exId);
     save(); return;
   }
+  if (t.classList.contains('day-name')) { const n = t.value.trim(); if (n) { currentDay().name = n; save(); } return; }
   if (t.classList.contains('add-q')) { S.ui.addQ = t.value; $('.add-results').innerHTML = addResults(currentDay()); return; }
   if (t.classList.contains('ex-q')) { S.ui.exQ = t.value; $('.ex-list').innerHTML = exList(t.value); return; }
 });
@@ -406,8 +412,7 @@ app.addEventListener('change', ev => {
   if (t.classList.contains('date')) { S.draft.date = t.value || todayStr(); save(); }
   else if (t.classList.contains('sess-off')) { S.draft.off = t.checked; render(); }
   else if (t.classList.contains('ex-off')) { const en = S.draft.entries[t.closest('.ex').dataset.ex]; en.off = t.checked; en.touched = true; render(); }
-  else if (t.classList.contains('pick-day')) { if (canLeaveDraft()) openRoutine(t.value); else render(); }
-  else if (t.classList.contains('day-name')) { const d = S.days.find(x => x.id === t.dataset.day); d.name = t.value.trim() || d.name; save(); }
+  else if (t.classList.contains('pick-day')) openRoutine(t.value);
   else if (t.classList.contains('on-day')) {
     const d = S.days.find(x => x.id === t.dataset.day), id = t.dataset.ex;
     d.exercises = t.checked ? d.exercises.concat(id) : d.exercises.filter(x => x !== id); save();
@@ -421,7 +426,13 @@ app.addEventListener('click', ev => {
   const day = currentDay();
   const c = t.classList;
 
-  if (c.contains('new-day')) { S.ui.newDay = !S.ui.newDay; render(); if (S.ui.newDay) $('.new-routine input').focus(); }
+  if (c.contains('new-day')) { S.ui.creating = { id: 'd-' + uid(), name: '', exercises: [] }; render(); $('.day-name').focus(); }
+  else if (c.contains('create-day')) {
+    if (!$('.day-name').value.trim()) { $('.day-name').focus(); return toast('Name your routine'); }
+    if (!day.exercises.length) return toast('Add at least one exercise');
+    S.days.push(day); openRoutine(day.id); toast(`Created ${day.name}`);
+  }
+  else if (c.contains('cancel-day')) { if (!day.exercises.length || confirm('Delete this new routine?')) openRoutine(S.ui.day); }
   else if (c.contains('add-set')) {
     const en = S.draft.entries[exId], l = en.sets[en.sets.length - 1];
     en.sets.push({ w: l ? l.w : '', r: l ? l.r : '' }); en.touched = true; render();
@@ -437,23 +448,21 @@ app.addEventListener('click', ev => {
   else if (c.contains('del-set')) { const en = S.draft.entries[exId]; en.sets.splice(+t.dataset.i, 1); en.touched = true; render(); }
   else if (c.contains('edit-day')) { S.ui.edit = !S.ui.edit; render(); }
   else if (c.contains('mv')) {
-    const i = day.exercises.indexOf(exId), j = i + +t.dataset.d;
-    if (j >= 0 && j < day.exercises.length) { [day.exercises[i], day.exercises[j]] = [day.exercises[j], day.exercises[i]]; render(); }
+    const l = exerciseList(day), i = l.indexOf(exId), j = i + +t.dataset.d;
+    if (j >= 0 && j < l.length) { [l[i], l[j]] = [l[j], l[i]]; render(); }
   }
   else if (c.contains('rm')) {
-    day.exercises = day.exercises.filter(x => x !== exId);
-    S.draft.extra = S.draft.extra.filter(x => x !== exId); delete S.draft.entries[exId]; render();
+    const l = exerciseList(day); l.splice(l.indexOf(exId), 1); delete S.draft.entries[exId]; render();
   }
   else if (c.contains('toggle-add')) { S.ui.adding = !S.ui.adding; render(); if (S.ui.adding) $('.add-q').focus(); }
-  else if (c.contains('add-today') || c.contains('add-always')) {
+  else if (c.contains('add-ex')) {
     const id = t.closest('[data-add]').dataset.add;
-    if (c.contains('add-always')) { if (!day.exercises.includes(id)) day.exercises.push(id); }
-    else if (!day.exercises.includes(id) && !S.draft.extra.includes(id)) S.draft.extra.push(id);
+    exerciseList(day).push(id);
     S.ui.addQ = ''; S.ui.adding = false; render(); toast(`Added ${exById(id).name}`);
   }
-  else if (c.contains('start-btn')) { Object.assign(S.draft, { started: true, date: todayStr() }); render(); }
+  else if (c.contains('start-btn')) { Object.assign(S.draft, { started: true, date: todayStr() }); S.ui.adding = false; render(); }
   else if (c.contains('finish-btn')) finish();
-  else if (c.contains('discard')) {
+  else if (c.contains('discard-btn')) {
     if (!draftHasReps(S.draft) || confirm('Discard this workout?')) { S.draft = null; render(); }
   }
   else if (c.contains('del-sess')) {
@@ -470,7 +479,8 @@ app.addEventListener('click', ev => {
   else if (c.contains('del-custom')) {
     const id = t.dataset.ex;
     if (confirm('Delete this exercise? Its logged sets stay in history.')) {
-      S.custom = S.custom.filter(e => e.id !== id); S.days.forEach(d => d.exercises = d.exercises.filter(x => x !== id));
+      S.custom = S.custom.filter(e => e.id !== id); S.days.concat(S.ui.creating || []).forEach(d => d.exercises = d.exercises.filter(x => x !== id));
+      if (S.draft && S.draft.list) S.draft.list = S.draft.list.filter(x => x !== id);
       location.hash = '#exercises';
     }
   }
@@ -480,12 +490,7 @@ app.addEventListener('submit', ev => {
   ev.preventDefault();
   const f = ev.target, fd = new FormData(f), c = f.classList;
   const int = k => { const n = parseInt(fd.get(k), 10); return isNaN(n) ? undefined : n; };
-  if (c.contains('new-routine')) {
-    const name = String(fd.get('name')).trim(); if (!name || !canLeaveDraft()) return;
-    const d = { id: 'd-' + uid(), name, exercises: [] };
-    S.days.push(d); openRoutine(d.id);
-  }
-  else if (c.contains('custom')) {
+  if (c.contains('custom')) {
     const name = String(fd.get('name')).trim(); if (!name) return;
     const e = { id: 'c-' + uid(), name, muscle: fd.get('muscle'), equip: fd.get('equip'), aliases: '' };
     S.custom.push(e); save(); location.hash = '#ex/' + encodeURIComponent(e.id); toast('Exercise created');
@@ -521,11 +526,26 @@ function finish() {
   }
   if (!entries.length) return toast('Tick ✓ the sets you completed');
   if (skipped && !confirm(`${skipped} set${skipped > 1 ? 's' : ''} not ticked won't be saved. Finish anyway?`)) return;
-  // keep the day's order
-  const order = day.exercises.concat(d.extra);
-  entries.sort((a, b) => order.indexOf(a.exId) - order.indexOf(b.exId));
+  entries.sort((a, b) => d.list.indexOf(a.exId) - d.list.indexOf(b.exId));
+  if (d.list.join() === day.exercises.join()) return saveSession(entries);
+  // the exercise list changed during the workout: keep that change in the routine, or only in this log?
+  const names = (from, not) => from.filter(x => !not.includes(x)).map(x => exById(x).name).join(', ');
+  const added = names(d.list, day.exercises), removed = names(day.exercises, d.list);
+  const dlg = $('#update');
+  $('h3', dlg).textContent = `Update ${day.name}?`;
+  $('p', dlg).textContent = [added && `Added ${added}.`, removed && `Removed ${removed}.`].filter(Boolean).join(' ') || 'You changed the exercise order.';
+  dlg.returnValue = '';
+  dlg.onclose = () => {
+    if (!dlg.returnValue) return; // dismissed: back to the workout
+    if (dlg.returnValue === 'update') day.exercises = d.list;
+    saveSession(entries);
+  };
+  dlg.showModal();
+}
+function saveSession(entries) {
+  const d = S.draft, day = currentDay();
   S.sessions.push({ id: uid(), date: d.date || todayStr(), createdAt: Date.now(), dayId: day.id, dayName: day.name, entries });
-  S.draft = null; render(); scrollTo(0, 0);
+  S.draft = null; S.ui.edit = false; render(); scrollTo(0, 0);
   toast(`Saved ${entries.length} exercise${entries.length > 1 ? 's' : ''} · next targets updated`);
 }
 

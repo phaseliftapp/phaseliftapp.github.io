@@ -12,7 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=13">
+  <link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
   <header>
@@ -25,8 +25,16 @@
     </nav>
   </header>
   <main id="app"></main>
+  <dialog id="update" aria-labelledby="update-title">
+    <form method="dialog">
+      <h3 id="update-title"></h3>
+      <p></p>
+      <button class="btn" value="update">update routine</button>
+      <button class="link" value="once">just this workout</button>
+    </form>
+  </dialog>
   <div id="toast" role="status" aria-live="polite"></div>
   <script src="exercises.js?v=8"></script>
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>
