@@ -165,7 +165,7 @@ function currentDay() {
 const draftHasReps = d => d && Object.values(d.entries).some(e => e.sets.some(s => num(s.r)));
 function getDraft(day) {
   if (!S.draft || S.draft.dayId !== day.id) S.draft = { dayId: day.id, date: todayStr(), off: false, entries: {}, extra: [] };
-  if (!draftHasReps(S.draft)) S.draft.date = S.draft.date || todayStr();
+  if (draftHasReps(S.draft)) S.draft.started = true; // workouts logged before the start button existed
   return S.draft;
 }
 function getEntry(d, exId) {
@@ -198,18 +198,29 @@ function nav() {
   document.querySelectorAll('header nav a').forEach(a => a.classList.toggle('on', a.dataset.r === r || (r === 'ex' && a.dataset.r === 'exercises')));
 }
 
+// picker for the saved routines; becomes a name field while creating or editing one
+function routineBar(day) {
+  if (!day || S.ui.newDay) return `<form class="routine new-routine"><input name="name" placeholder="routine name" aria-label="routine name" required maxlength="40"><button class="btn">create</button>${day ? '<button type="button" class="link new-day">cancel</button>' : ''}</form>`;
+  if (S.ui.edit) return `<div class="routine"><input class="day-name" data-day="${day.id}" value="${esc(day.name)}" aria-label="routine name" maxlength="40"><button class="link danger del-day" data-day="${day.id}">delete</button></div>`;
+  return `<div class="routine"><select class="pick-day" aria-label="routine">${S.days.map(x => `<option value="${x.id}" ${x === day ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button class="link new-day">+ new</button></div>`;
+}
+// switching routine starts a new draft, so check before dropping logged sets
+const canLeaveDraft = () => !draftHasReps(S.draft) || confirm('Discard the unfinished workout?');
+function openRoutine(id) { Object.assign(S.ui, { day: id, adding: false, edit: false, newDay: false }); render(); }
+
 function viewToday() {
   const day = currentDay();
-  if (!day) return `<p>No workout days yet. <a href="#settings">Add one in settings</a>.</p>`;
+  if (!day) return routineBar() + `<p class="muted">No routines yet. Name your first one above.</p>`;
   const d = getDraft(day);
   const list = day.exercises.concat(d.extra.filter(x => !day.exercises.includes(x)));
   const edit = S.ui.edit;
-  let h = `<p class="days">${S.days.map(x => `<button class="link day ${x.id === day.id ? 'on' : ''}" data-day="${x.id}">${esc(x.name)}</button>`).join('<span class="sep">/</span>')}</p>`;
-  if (draftHasReps(d) && d.date !== todayStr()) h += `<p class="note">Unfinished workout from ${esc(niceDate(d.date))}. Finish or discard it below.</p>`;
-  h += `<div class="meta">
+  let h = routineBar(day);
+  if (draftHasReps(d) && d.date !== todayStr()) h += `<p class="note">Unfinished workout from ${esc(niceDate(d.date))}. Finish or discard it.</p>`;
+  h += `<div class="finish">${d.started ? '<button class="btn finish-btn">finish workout</button><button class="link discard">discard</button>' : '<button class="btn start-btn">start workout</button>'}</div>
+    <div class="meta">${d.started ? `
       <label>date <input type="date" class="date" value="${esc(d.date)}" max="${todayStr()}"></label>
-      <label class="check"><input type="checkbox" class="sess-off" ${d.off ? 'checked' : ''}> off day — tired / underfed, don't count it</label>
-      <button class="link edit-day">${edit ? 'done editing' : 'edit day'}</button>
+      <label class="check"><input type="checkbox" class="sess-off" ${d.off ? 'checked' : ''}> off day — tired / underfed, don't count it</label>` : ''}
+      <button class="link edit-day">${edit ? 'done editing' : 'edit routine'}</button>
     </div>`;
   if (!list.length) h += `<p class="muted">No exercises in this routine yet. Add the ones you want below.</p>`;
   list.forEach((exId, idx) => {
@@ -223,11 +234,11 @@ function viewToday() {
       ${edit ? `<p class="tools">${extra ? '<span class="muted">today only</span>' : `<button class="link mv" data-d="-1" ${idx === 0 ? 'disabled' : ''}>↑ up</button><button class="link mv" data-d="1" ${idx === day.exercises.length - 1 ? 'disabled' : ''}>↓ down</button>`}<button class="link rm">remove</button></p>` : ''}
       <p class="why">${rec ? esc(rec.why) : `first time — pick a weight you can lift for ${a.cfg.repMin}–${a.cfg.repMax} reps`}</p>
       ${a.last ? `<p class="last">last ${esc(niceDate(a.last.date, { day: 'numeric', month: 'short' }))} · ${esc(setsText(a.last.sets))}${a.last.off ? ' · off day' : ''}</p>` : ''}
-      <div class="sets">${en.sets.map((s, i) => `
+      ${d.started ? `<div class="sets">${en.sets.map((s, i) => `
         <div class="set${s.done ? ' done' : ''}"><span class="n">${i + 1}</span><input class="w" data-i="${i}" inputmode="decimal" value="${esc(s.w)}" aria-label="weight set ${i + 1}"><span class="u">kg ×</span><input class="r" data-i="${i}" inputmode="numeric" value="${esc(s.r)}" placeholder="${rec && rec.k === 'hold' ? '' : a.cfg.repMin}" aria-label="reps set ${i + 1}"><span class="u">reps</span><button class="done-set" data-i="${i}" aria-pressed="${!!s.done}" aria-label="mark set ${i + 1} done">✓</button>${en.sets.length > 1 ? `<button class="link del-set" data-i="${i}" aria-label="remove set">×</button>` : ''}</div>`).join('')}
       </div>
       <div class="ex-foot"><button class="link add-set">+ set</button><label class="check"><input type="checkbox" class="ex-off" ${en.off ? 'checked' : ''}> off day</label></div>
-      <p class="hint">${esc(hintFor(exId))}</p>
+      <p class="hint">${esc(hintFor(exId))}</p>` : ''}
     </section>`;
   });
   h += `<div class="add">
@@ -236,8 +247,7 @@ function viewToday() {
         <input class="search add-q" placeholder="search, e.g. curl, rdl, lateral" value="${esc(S.ui.addQ || '')}">
         <div class="add-results">${addResults(day)}</div>
       </div>
-    </div>
-    ${list.length ? `<div class="finish"><button class="btn finish-btn">finish workout</button><button class="link discard">discard</button></div>` : ''}`;
+    </div>`;
   return h;
 }
 
@@ -326,7 +336,7 @@ function viewExercise(id) {
       <button class="btn">set</button>
     </form>
     <p class="muted small">Using ${c.repMin}–${c.repMax} reps, +${fmt(c.inc)} kg steps. Blank fields use the defaults.</p>
-    <h3>On these days</h3>
+    <h3>In these routines</h3>
     <p>${S.days.map(d => `<label class="check"><input type="checkbox" class="on-day" data-day="${d.id}" data-ex="${esc(id)}" ${d.exercises.includes(id) ? 'checked' : ''}> ${esc(d.name)}</label>`).join(' ')}</p>
     <h3>History</h3>
     ${hist.length ? `<ul class="plain">${hist.map(s => { const e = s.entries.find(x => x.exId === id); return `<li><span>${esc(niceDate(s.date))}</span><span class="muted">${esc(setsText(e.sets))}${e.off ? ' · off day' : ''}</span></li>`; }).join('')}</ul>` : `<p class="muted">Nothing yet.</p>`}
@@ -339,9 +349,6 @@ function viewSettings() {
       <label>default rep range <input name="repMin" inputmode="numeric" value="${S.settings.repMin}"> – <input name="repMax" inputmode="numeric" value="${S.settings.repMax}"></label>
       <button class="btn">save</button>
     </form>
-    <h3>Workout days</h3>
-    <ul class="plain days-edit">${S.days.map(d => `<li><input class="day-name" data-day="${d.id}" value="${esc(d.name)}" maxlength="40"><span class="muted">${d.exercises.length} exercises <button class="link danger del-day" data-day="${d.id}">delete</button></span></li>`).join('')}</ul>
-    <p><button class="link add-day">+ add day</button></p>
     <h3>Data</h3>
     <p class="muted small">Everything is saved in this browser only. Export a backup now and then, and import it on another device.</p>
     <p><button class="link export">export backup</button> · <label class="link file">import backup<input type="file" accept="application/json" class="import" hidden></label> · <button class="link danger reset">erase everything</button></p>
@@ -399,6 +406,7 @@ app.addEventListener('change', ev => {
   if (t.classList.contains('date')) { S.draft.date = t.value || todayStr(); save(); }
   else if (t.classList.contains('sess-off')) { S.draft.off = t.checked; render(); }
   else if (t.classList.contains('ex-off')) { const en = S.draft.entries[t.closest('.ex').dataset.ex]; en.off = t.checked; en.touched = true; render(); }
+  else if (t.classList.contains('pick-day')) { if (canLeaveDraft()) openRoutine(t.value); else render(); }
   else if (t.classList.contains('day-name')) { const d = S.days.find(x => x.id === t.dataset.day); d.name = t.value.trim() || d.name; save(); }
   else if (t.classList.contains('on-day')) {
     const d = S.days.find(x => x.id === t.dataset.day), id = t.dataset.ex;
@@ -413,10 +421,7 @@ app.addEventListener('click', ev => {
   const day = currentDay();
   const c = t.classList;
 
-  if (c.contains('day')) {
-    if (S.draft && S.draft.dayId !== t.dataset.day && draftHasReps(S.draft) && !confirm('Discard the unfinished workout?')) return;
-    S.ui.day = t.dataset.day; S.ui.adding = false; render();
-  }
+  if (c.contains('new-day')) { S.ui.newDay = !S.ui.newDay; render(); if (S.ui.newDay) $('.new-routine input').focus(); }
   else if (c.contains('add-set')) {
     const en = S.draft.entries[exId], l = en.sets[en.sets.length - 1];
     en.sets.push({ w: l ? l.w : '', r: l ? l.r : '' }); en.touched = true; render();
@@ -446,6 +451,7 @@ app.addEventListener('click', ev => {
     else if (!day.exercises.includes(id) && !S.draft.extra.includes(id)) S.draft.extra.push(id);
     S.ui.addQ = ''; S.ui.adding = false; render(); toast(`Added ${exById(id).name}`);
   }
+  else if (c.contains('start-btn')) { Object.assign(S.draft, { started: true, date: todayStr() }); render(); }
   else if (c.contains('finish-btn')) finish();
   else if (c.contains('discard')) {
     if (!draftHasReps(S.draft) || confirm('Discard this workout?')) { S.draft = null; render(); }
@@ -453,10 +459,9 @@ app.addEventListener('click', ev => {
   else if (c.contains('del-sess')) {
     if (confirm('Delete this session? This cannot be undone.')) { S.sessions = S.sessions.filter(s => s.id !== t.dataset.id); render(); }
   }
-  else if (c.contains('add-day')) { S.days.push({ id: 'd-' + uid(), name: 'New day', exercises: [] }); render(); }
   else if (c.contains('del-day')) {
     const d = S.days.find(x => x.id === t.dataset.day);
-    if (confirm(`Delete "${d.name}"? Logged sessions stay in history.`)) { S.days = S.days.filter(x => x !== d); if (S.ui.day === d.id) S.ui.day = null; if (S.draft && S.draft.dayId === d.id) S.draft = null; render(); }
+    if (confirm(`Delete "${d.name}"? Logged sessions stay in history.`)) { S.days = S.days.filter(x => x !== d); S.draft = null; openRoutine(null); }
   }
   else if (c.contains('export')) exportData();
   else if (c.contains('reset')) {
@@ -475,7 +480,12 @@ app.addEventListener('submit', ev => {
   ev.preventDefault();
   const f = ev.target, fd = new FormData(f), c = f.classList;
   const int = k => { const n = parseInt(fd.get(k), 10); return isNaN(n) ? undefined : n; };
-  if (c.contains('custom')) {
+  if (c.contains('new-routine')) {
+    const name = String(fd.get('name')).trim(); if (!name || !canLeaveDraft()) return;
+    const d = { id: 'd-' + uid(), name, exercises: [] };
+    S.days.push(d); openRoutine(d.id);
+  }
+  else if (c.contains('custom')) {
     const name = String(fd.get('name')).trim(); if (!name) return;
     const e = { id: 'c-' + uid(), name, muscle: fd.get('muscle'), equip: fd.get('equip'), aliases: '' };
     S.custom.push(e); save(); location.hash = '#ex/' + encodeURIComponent(e.id); toast('Exercise created');
