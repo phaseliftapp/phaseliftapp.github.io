@@ -11,8 +11,8 @@ const fmt = n => (n == null || isNaN(n)) ? '–' : String(r2(n));
 const same = (a, b) => Math.abs(a - b) < 1e-6;
 const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
 const todayStr = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
-const niceDate = (s, opts = { weekday: 'short', day: 'numeric', month: 'short' }) =>
-  new Date(s + 'T00:00').toLocaleDateString(undefined, opts);
+const shortDate = s => s.split('-').reverse().join('/'); // yyyy-mm-dd -> dd/mm/yyyy
+const niceDate = s => `${new Date(s + 'T00:00').toLocaleDateString('en', { weekday: 'short' })} ${shortDate(s)}`;
 const clock = ms => { // running timer: 4:05, 1:04:05
   const s = Math.max(0, Math.floor(ms / 1000)), p = n => String(n).padStart(2, '0'), h = Math.floor(s / 3600);
   return (h ? h + ':' + p(Math.floor(s / 60) % 60) : Math.floor(s / 60)) + ':' + p(s % 60);
@@ -136,8 +136,8 @@ function analyze(id) {
     const why = {
       up:     () => `hit ${c.repMax}+ reps on every set at ${fmt(note.from)} kg → add ${fmt(c.inc)} kg`,
       hold:   () => `in range at ${fmt(note.w)} kg — same weight, add a rep. Go up once every set hits ${c.repMax}`,
-      miss:   () => `below ${c.repMin} reps on ${niceDate(note.date, { day: 'numeric', month: 'short' })} — one rough session doesn't count, retry ${kg}`,
-      drop:   () => `dropped to ${fmt(note.w)} kg on ${niceDate(note.date, { day: 'numeric', month: 'short' })} — not counted as a step back, retry ${kg}`,
+      miss:   () => `below ${c.repMin} reps on ${shortDate(note.date)} — one rough session doesn't count, retry ${kg}`,
+      drop:   () => `dropped to ${fmt(note.w)} kg on ${shortDate(note.date)} — not counted as a step back, retry ${kg}`,
       deload: () => `missed ${fmt(note.from)} kg twice in a row → step back to ${kg} and build up again`,
       heavy:  () => `${fmt(note.w)} kg was too heavy for ${c.repMin} reps — stay at ${kg}`,
       manual: () => `weight set manually`,
@@ -227,7 +227,7 @@ function viewToday() {
   if (d.started && draftHasReps(d) && d.date !== todayStr()) h += `<p class="note">Unfinished workout from ${esc(niceDate(d.date))}. Finish or discard it.</p>`;
   if (actions) h += `<div class="finish">${actions}</div>`;
   if (d.started && !edit) h += `<div class="meta">
-      <label>date <input type="date" class="date" value="${esc(d.date)}" max="${todayStr()}"></label>
+      <span>${esc(niceDate(d.date))}</span>
       <label class="check"><input type="checkbox" class="sess-off" ${d.off ? 'checked' : ''}> off day</label>
       <button class="link edit-day">edit</button>
     </div>`;
@@ -242,7 +242,7 @@ function viewToday() {
       </div>
       ${edit ? `<p class="tools"><button class="link mv" data-d="-1" ${idx === 0 ? 'disabled' : ''}>↑ up</button><button class="link mv" data-d="1" ${idx === list.length - 1 ? 'disabled' : ''}>↓ down</button><button class="link rm">remove</button></p>` : ''}
       ${rec ? `<p class="why">${esc(rec.why)}</p>` : ''}
-      ${a.last ? `<p class="last">last ${esc(niceDate(a.last.date, { day: 'numeric', month: 'short' }))} · ${esc(setsText(a.last.sets))}${a.last.off ? ' · off day' : ''}</p>` : ''}
+      ${a.last ? `<p class="last">last ${esc(niceDate(a.last.date))} · ${esc(setsText(a.last.sets))}${a.last.off ? ' · off day' : ''}</p>` : ''}
       ${!edit ? `<div class="sets">${en.sets.map((s, i) => `
         <div class="set${s.done ? ' done' : ''}"><span class="n">${i + 1}</span><input class="w" data-i="${i}" inputmode="decimal" value="${esc(s.w)}" aria-label="weight set ${i + 1}"><span class="u">kg ×</span><input class="r" data-i="${i}" inputmode="numeric" value="${esc(s.r)}" placeholder="${rec && rec.k === 'hold' ? '' : a.cfg.repMin}" aria-label="reps set ${i + 1}"><span class="u">reps</span><button class="done-set" data-i="${i}" aria-pressed="${!!s.done}" aria-label="mark set ${i + 1} done" ${d.started ? '' : 'disabled'}>✓</button>${en.sets.length > 1 ? `<button class="link del-set" data-i="${i}" aria-label="remove set">×</button>` : ''}</div>`).join('')}
       </div>
@@ -279,7 +279,7 @@ function viewHistory() {
   return `<h2>History</h2>` + ss.map(s => `
     <section class="sess">
       <div class="ex-head"><span><b>${esc(niceDate(s.date))}</b> · ${esc(s.dayName || '')}${s.ms ? ` · ${duration(s.ms)}` : ''}</span><button class="link del-sess" data-id="${s.id}">delete</button></div>
-      <ul class="plain">${s.entries.map(e => `<li><a href="#ex/${encodeURIComponent(e.exId)}">${esc(exById(e.exId).name)}</a><span class="muted">${esc(setsText(e.sets))}${e.off ? ' · off' : ''}</span></li>`).join('')}</ul>
+      <ul class="plain">${s.entries.map(e => `<li><span>${esc(exById(e.exId).name)}</span><span class="muted">${esc(setsText(e.sets))}${e.off ? ' · off' : ''}</span></li>`).join('')}</ul>
     </section>`).join('');
 }
 
@@ -322,7 +322,7 @@ function chart(points) {
       <polyline points="${line}" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
     </svg>
     <div class="dots">${ps.map((p, i) => `<span class="dot ${p.off ? 'off' : ''} ${i === ps.length - 1 ? 'now' : ''}" style="left:${(x(i) / W * 100).toFixed(2)}%;top:${(y(p.v) / H * 100).toFixed(2)}%" title="${esc(niceDate(p.date))}: ${fmt(p.v)} kg${p.off ? ' (off day)' : ''}"></span>`).join('')}</div>
-    <figcaption><span>${esc(niceDate(ps[0].date, { day: 'numeric', month: 'short' }))}</span><span>estimated 1-rep max · ${fmt(lo)}–${fmt(hi)} kg · hollow = off day</span><span>${esc(niceDate(ps[ps.length - 1].date, { day: 'numeric', month: 'short' }))}</span></figcaption>
+    <figcaption><span>${esc(shortDate(ps[0].date))}</span><span>estimated 1-rep max · ${fmt(lo)}–${fmt(hi)} kg · hollow = off day</span><span>${esc(shortDate(ps[ps.length - 1].date))}</span></figcaption>
   </figure>`;
 }
 
@@ -415,8 +415,7 @@ app.addEventListener('input', ev => {
 
 app.addEventListener('change', ev => {
   const t = ev.target;
-  if (t.classList.contains('date')) { S.draft.date = t.value || todayStr(); save(); }
-  else if (t.classList.contains('sess-off')) { S.draft.off = t.checked; render(); }
+  if (t.classList.contains('sess-off')) { S.draft.off = t.checked; render(); }
   else if (t.classList.contains('ex-off')) { const en = S.draft.entries[t.closest('.ex').dataset.ex]; en.off = t.checked; en.touched = true; render(); }
   else if (t.classList.contains('pick-day')) openRoutine(t.value);
   else if (t.classList.contains('on-day')) {
