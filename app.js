@@ -461,7 +461,8 @@ function viewExercise(id) {
 
 function viewSettings() {
   return `<h2>Settings</h2>
-    <ul class="plain"><li><a href="#exercises">Exercises</a><span class="muted">${allEx().length} ›</span></li></ul>
+    <ul class="plain"><li><a href="#exercises">Exercises</a><span class="muted">${allEx().length} ›</span></li>
+      <li><label for="theme">Theme</label><select id="theme">${[['', 'automatic'], ['light', 'light'], ['dark', 'dark']].map(([v, t]) => `<option value="${v}" ${v === (S.settings.theme || '') ? 'selected' : ''}>${t}</option>`).join('')}</select></li></ul>
     <h3>Defaults</h3>
     <form class="defaults">
       <label><span>rep range</span><input name="repMin" aria-label="minimum reps" inputmode="numeric" value="${S.settings.repMin}">–<input name="repMax" aria-label="maximum reps" inputmode="numeric" value="${S.settings.repMax}"></label>
@@ -488,7 +489,7 @@ function render() {
   const [r, arg] = (location.hash.slice(1) || 'today').split('/');
   const views = { today: viewToday, history: viewHistory, stats: viewStats, exercises: viewExercises, settings: viewSettings, ex: () => viewExercise(decodeURIComponent(arg || '')) };
   app.innerHTML = (views[r] || viewToday)();
-  save();
+  save(); applyTheme(); // erase and import can change the theme
 }
 
 /* ---------- events ---------- */
@@ -568,6 +569,7 @@ app.addEventListener('change', ev => {
     const d = S.days.find(x => x.id === t.dataset.day), id = t.dataset.ex;
     d.exercises = t.checked ? d.exercises.concat(id) : d.exercises.filter(x => x !== id); save();
   }
+  else if (t.id === 'theme') { S.settings.theme = t.value; save(); applyTheme(); }
   else if (t.classList.contains('import')) importFile(t.files[0]);
 });
 

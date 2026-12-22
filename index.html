@@ -5,14 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>PhaseLift</title>
   <meta name="description" content="PhaseLift: a minimal progressive-overload log that tells you what to lift next week.">
-  <meta name="theme-color" content="#f4f4f4" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f4f4f4">
+  <script>
+    // light or dark from settings, otherwise the device's; runs before the first paint
+    const deviceDark = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      let theme;
+      try { theme = JSON.parse(localStorage.getItem('liftlog.v1')).settings.theme; } catch (e) { /* nothing saved yet */ }
+      const dark = theme ? theme === 'dark' : deviceDark.matches;
+      document.documentElement.classList.toggle('dark', dark);
+      document.querySelector('meta[name="theme-color"]').content = dark ? '#0a0a0a' : '#f4f4f4';
+    }
+    applyTheme();
+    deviceDark.addEventListener('change', applyTheme);
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=47">
+  <link rel="stylesheet" href="style.css?v=48">
 </head>
 <body>
   <header>
@@ -42,6 +54,6 @@
   <div id="toast" role="status" aria-live="polite"></div>
   <script src="exercises.js?v=9"></script>
   <script src="body.js?v=3"></script>
-  <script src="app.js?v=36"></script>
+  <script src="app.js?v=37"></script>
 </body>
 </html>

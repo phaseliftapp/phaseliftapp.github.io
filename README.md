@@ -30,7 +30,7 @@ The trend chart uses estimated 1-rep max (Epley), so different weight × rep com
 - Per-exercise rep range, weight step, and manual "next weight" override
 - Stats: calendar of gym days, and for the last 4 weeks a hexagon body heat map (cool = lacking, warm = trained) with sets, volume and strength change per body part; tap one to see its sub-muscles
 - History, strength trend chart per exercise, JSON export / import
-- Light and dark mode, works at phone width
+- Light and dark mode (follows your device, or pick one in settings), works at phone width
 
 ## Run it
 
