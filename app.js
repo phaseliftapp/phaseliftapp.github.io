@@ -187,6 +187,12 @@ function getEntry(d, exId) {
   }
   return en;
 }
+// the same set in the last two sessions, newest first, lined up under the set's weight and reps
+function prevSets(exId, i) {
+  const rows = S.sessions.filter(s => s.entries.some(e => e.exId === exId)).sort(byTime).slice(-2).reverse()
+    .map(s => s.entries.find(e => e.exId === exId).sets[i]).filter(Boolean);
+  return rows.length ? `<div class="prev"><div>${rows.map(s => `<p role="img" aria-label="previously ${fmt(s.w)} kg × ${s.r}"><span>${fmt(s.w)}</span><span>${s.r}</span></p>`).join('')}</div></div>` : '';
+}
 function hintFor(exId) {
   const d = S.draft; if (!d) return '';
   const en = d.entries[exId]; if (!en || en.off || d.off) return '';
@@ -235,16 +241,14 @@ function viewToday() {
   list.forEach((exId, idx) => {
     const ex = exById(exId), a = analyze(exId), en = getEntry(d, exId);
     const rec = a.rec;
-    h += `<section class="ex" data-ex="${esc(exId)}">
+    h += `<section class="ex${S.ui.open === exId ? ' open' : ''}" data-ex="${esc(exId)}">
       <div class="ex-head">
         <a class="ex-name" href="#ex/${encodeURIComponent(exId)}">${esc(ex.name)}</a>
         ${rec ? `<span class="target"><span class="tag t-${rec.k}">${rec.tag}</span> ${fmt(rec.w)} kg × ${esc(rec.target)}</span>` : ''}
       </div>
       ${edit ? `<p class="tools"><button class="link mv" data-d="-1" ${idx === 0 ? 'disabled' : ''}>↑ up</button><button class="link mv" data-d="1" ${idx === list.length - 1 ? 'disabled' : ''}>↓ down</button><button class="link rm">remove</button></p>` : ''}
-      ${rec ? `<p class="why">${esc(rec.why)}</p>` : ''}
-      ${a.last ? `<p class="last">last ${esc(niceDate(a.last.date))} · ${esc(setsText(a.last.sets))}${a.last.off ? ' · off day' : ''}</p>` : ''}
       ${!edit ? `<div class="sets">${en.sets.map((s, i) => `
-        <div class="set${s.done ? ' done' : ''}"><span class="n">${i + 1}</span><input class="w" data-i="${i}" inputmode="decimal" value="${esc(s.w)}" aria-label="weight set ${i + 1}"><span class="u">kg ×</span><input class="r" data-i="${i}" inputmode="numeric" value="${esc(s.r)}" placeholder="${rec && rec.k === 'hold' ? '' : a.cfg.repMin}" aria-label="reps set ${i + 1}"><span class="u">reps</span><button class="done-set" data-i="${i}" aria-pressed="${!!s.done}" aria-label="mark set ${i + 1} done" ${d.started ? '' : 'disabled'}>✓</button>${en.sets.length > 1 ? `<button class="link del-set" data-i="${i}" aria-label="remove set">×</button>` : ''}</div>`).join('')}
+        <div class="set${s.done ? ' done' : ''}"><div class="row"><span class="n">${i + 1}</span><input class="w" data-i="${i}" inputmode="decimal" value="${esc(s.w)}" aria-label="weight set ${i + 1}"><span class="u">kg ×</span><input class="r" data-i="${i}" inputmode="numeric" value="${esc(s.r)}" placeholder="${rec && rec.k === 'hold' ? '' : a.cfg.repMin}" aria-label="reps set ${i + 1}"><span class="u">reps</span><button class="done-set" data-i="${i}" aria-pressed="${!!s.done}" aria-label="mark set ${i + 1} done" ${d.started ? '' : 'disabled'}>✓</button>${en.sets.length > 1 ? `<button class="link del-set" data-i="${i}" aria-label="remove set">×</button>` : ''}</div>${prevSets(exId, i)}</div>`).join('')}
       </div>
       <div class="ex-foot"><button class="link add-set">+ set</button><label class="check"><input type="checkbox" class="ex-off" ${en.off ? 'checked' : ''}> off day</label></div>
       <p class="hint">${esc(hintFor(exId))}</p>` : ''}
@@ -425,6 +429,15 @@ app.addEventListener('change', ev => {
   else if (t.classList.contains('import')) importFile(t.files[0]);
 });
 
+// the exercise you're on shows its previous sets; toggled in place so it animates
+function choose(ev) {
+  const sec = ev.target.closest('.ex'); if (!sec) return;
+  S.ui.open = sec.dataset.ex;
+  app.querySelectorAll('.ex').forEach(x => x.classList.toggle('open', x === sec));
+  save();
+}
+app.addEventListener('focusin', ev => { if (ev.target.matches('.w, .r')) choose(ev); });
+app.addEventListener('click', choose);
 app.addEventListener('click', ev => {
   const t = ev.target.closest('button'); if (!t) return;
   const sec = t.closest('.ex'), exId = sec && sec.dataset.ex;

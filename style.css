@@ -83,7 +83,7 @@ nav a[data-r="history"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://w
 nav a[data-r="exercises"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01'/%3E%3C/svg%3E"); }
 nav a[data-r="settings"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 7h9M19 7h1M4 17h3M13 17h7'/%3E%3Ccircle cx='16' cy='7' r='2.5'/%3E%3Ccircle cx='10' cy='17' r='2.5'/%3E%3C/svg%3E"); }
 
-.muted, .why, .last { color: var(--muted); }
+.muted, .why { color: var(--muted); }
 .small { font-size: 13px; }
 .note { background: var(--note); padding: 12px 16px; border-radius: 12px; }
 
@@ -140,11 +140,12 @@ input[type="checkbox"] { accent-color: var(--tint); width: 20px; height: 20px; v
 .t-up { color: var(--up); }
 .t-deload { color: var(--down); }
 .t-miss, .t-drop { color: var(--accent); }
-.why, .last { font-size: 15px; }
+.why { font-size: 15px; }
 .tools { display: flex; gap: 16px; font-size: 15px; }
 
 .sets { margin: 10px 0 4px; }
-.set { display: flex; align-items: center; gap: 8px; padding: 4px 0; position: relative; isolation: isolate; }
+.set { padding: 4px 0; position: relative; isolation: isolate; }
+.row, .prev p { display: grid; grid-template-columns: 18px minmax(0, 1fr) 30px minmax(0, 1fr) 28px 40px 14px; align-items: center; column-gap: 8px; }
 /* band that sweeps from the checkbox (right) to the left edge when a set is ticked */
 .set::before {
   content: ""; position: absolute; inset: 1px -8px; z-index: -1; border-radius: 10px;
@@ -157,16 +158,29 @@ input[type="checkbox"] { accent-color: var(--tint); width: 20px; height: 20px; v
 @media (prefers-reduced-motion: reduce) { .set::before { transition: none; } }
 .set .n { color: var(--muted); width: 2ch; font-size: 15px; }
 .set .u { color: var(--muted); font-size: 13px; }
-.set .w, .set .r { flex: 1 1 0; min-width: 0; padding: 8px 10px; text-align: right; }
+.set .w, .set .r { width: 100%; min-width: 0; padding: 8px 10px; text-align: right; }
 .set .del-set { color: var(--faint); padding: 8px 2px; font-size: 20px; line-height: 1; }
 .set .done-set {
-  flex: none; width: 40px; height: 40px; padding: 0; line-height: 1; font-size: 18px; font-weight: 600;
+  width: 40px; height: 40px; padding: 0; line-height: 1; font-size: 18px; font-weight: 600;
   border: 0; border-radius: 8px; background: var(--fill); color: var(--faint); cursor: pointer;
   transition: background-color .2s, color .2s, transform .1s ease-out;
 }
 .set .done-set:active { transform: scale(.92); }
 .set .done-set:disabled { opacity: .35; cursor: default; transform: none; }
 .set.done .done-set { background: var(--tint); color: var(--on-tint); }
+/* previous sets: slide down under the row, in its weight and reps columns, joined to its number by a line */
+.prev { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows .3s cubic-bezier(.2, .7, .2, 1), opacity .2s, visibility .3s; }
+.ex.open .prev { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
+.prev > div { overflow: hidden; position: relative; }
+.prev > div::before { content: ""; position: absolute; left: 4px; top: 2px; bottom: 4px; width: 1.5px; border-radius: 1px; background: var(--faint); }
+.prev p { margin: 0; padding: 2px 0; font-size: 14px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.prev p:first-child { padding-top: 5px; }
+.prev p:last-child { padding-bottom: 5px; }
+.prev p:nth-child(2) { opacity: .8; }
+.prev span { padding-right: 10px; }
+.prev span:first-child { grid-column: 2; }
+.prev span:last-child { grid-column: 4; }
+@media (prefers-reduced-motion: reduce) { .prev { transition: none; } }
 .ex-foot { display: flex; align-items: center; gap: 20px; font-size: 15px; margin-top: 6px; }
 .ex-foot .check { color: var(--muted); }
 .hint { color: var(--down); font-size: 13px; margin: 6px 0 0; }
@@ -246,4 +260,4 @@ label.file { cursor: pointer; }
 }
 
 ::placeholder { color: var(--faint); opacity: 1; }
-.set, .target, .last, ul.plain, .big, form input { font-variant-numeric: tabular-nums; }
+.set, .target, ul.plain, .big, form input { font-variant-numeric: tabular-nums; }
