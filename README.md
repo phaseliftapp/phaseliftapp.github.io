@@ -31,6 +31,8 @@ The trend chart uses estimated 1-rep max (Epley), so different weight × rep com
 - Stats: calendar of gym days, and for the last 4 weeks a hexagon body heat map (cool = lacking, warm = trained) with sets, volume and strength change per body part; tap one to see its sub-muscles
 - History, strength trend chart per exercise, JSON export / import
 - Light and dark mode (follows your device, or pick one in settings), works at phone width
+- Installs as an app from the browser (**Add to Home Screen**) and opens without a connection
+- Optional Google sign-in from the header; online backup is not built yet
 
 ## Run it
 
@@ -51,3 +53,7 @@ Data is stored in the browser's `localStorage`, so it stays on the device you lo
 - `exercises.js`: exercise library, default weight steps, default workout days
 - `body.js`: body figure for the stats heat map
 - `app.js`: progression engine, views and storage
+- `account.js`, `firebase-config.js`: Google sign-in
+- `manifest.webmanifest`, `sw.js`, `icon-*.png`: installable app and offline loading
+
+When a file changes, raise its `?v=` number where it is loaded; the offline copy is replaced by that number.

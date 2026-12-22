@@ -48,7 +48,7 @@ html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0 auto;
   max-width: 430px; /* phone-width column on every screen */
-  padding: 16px 16px calc(110px + env(safe-area-inset-bottom));
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(110px + env(safe-area-inset-bottom));
   background: var(--bg);
   color: var(--fg);
   font: 17px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
@@ -64,9 +64,19 @@ h3 { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; margin: 30px 0 
 p { margin: 6px 0; }
 b { font-weight: 600; }
 
-header { margin: 2px 0 20px; }
+header { display: flex; align-items: center; justify-content: space-between; margin: 2px 0 20px; }
 .brand { display: inline-flex; align-items: center; gap: 9px; color: var(--fg); font: italic 900 18px/1 Archivo, system-ui, sans-serif; font-stretch: 125%; letter-spacing: -.03em; text-transform: uppercase; }
 .brand img { width: 30px; height: 30px; }
+/* person outline when signed out, your initial when signed in */
+#account-btn { position: relative; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: var(--tint); color: var(--on-tint); font-size: 15px; font-weight: 600; line-height: 1; text-transform: uppercase; cursor: pointer; }
+#account-btn:empty { background: var(--done); }
+#account-btn:empty::before {
+  content: ""; position: absolute; inset: 6px; background: var(--fg);
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='12' cy='8' r='4.5'/%3E%3Cpath d='M3.5 21c1-4.500 4.500-6 8.500-6s7.500 1.500 8.500 6'/%3E%3C/svg%3E");
+  -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat;
+}
+#account-btn::after { content: ""; position: absolute; inset: -6px; }
+#account-btn:active { opacity: .6; }
 
 /* translucent bottom tab bar */
 header nav {
@@ -354,13 +364,13 @@ label.file { cursor: pointer; }
 .how li { margin: 6px 0; }
 .how b { color: var(--fg); }
 
-/* asked at finish when the workout's exercises differ from the routine */
-#update { width: min(300px, calc(100% - 48px)); padding: 20px; border: 0; border-radius: 16px; background: var(--card); color: var(--fg); text-align: center; }
-#update form { display: block; margin: 0; padding: 0; background: none; }
-#update::backdrop { background: rgba(0, 0, 0, .5); }
-#update h3 { margin: 0; font-size: 17px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--fg); }
-#update p { color: var(--muted); font-size: 15px; margin: 6px 0 16px; }
-#update button { display: block; width: 100%; min-height: 44px; }
+/* dialogs: update the routine at finish, account */
+dialog { width: min(300px, calc(100% - 48px)); padding: 20px; border: 0; border-radius: 16px; background: var(--card); color: var(--fg); text-align: center; }
+dialog form { display: block; margin: 0; padding: 0; background: none; }
+dialog::backdrop { background: rgba(0, 0, 0, .5); }
+dialog h3 { margin: 0; font-size: 17px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--fg); }
+dialog p { color: var(--muted); font-size: 15px; margin: 6px 0 16px; overflow-wrap: anywhere; }
+dialog button:not([hidden]) { display: block; width: 100%; min-height: 44px; }
 
 /* rest countdown docked above the tab bar; the fill drains as time runs out */
 #rest {
