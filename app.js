@@ -233,10 +233,11 @@ function viewToday() {
   if (!day) return `<p class="muted">No routines yet.</p><div class="finish"><button class="btn new-day">create routine</button></div>`;
   const d = getDraft(day);
   const list = exerciseList(day), edit = day === S.ui.form; // form: unsaved copy of the routine being created or edited
-  const actions = edit ? `<button class="btn save-day">save</button><button class="link cancel-day">cancel</button>${!d.started && S.days.some(x => x.id === day.id) ? `<button class="link danger del-day" data-day="${day.id}">delete</button>` : ''}`
-    : d.started ? '<button class="btn finish-btn">finish workout</button><button class="link danger discard-btn">discard</button>'
+  const editBar = edit ? `<div class="edit-bar"><button class="link cancel-day">cancel</button>${!d.started && S.days.some(x => x.id === day.id) ? `<button class="link danger del-day" data-day="${day.id}">delete</button>` : ''}<button class="btn save-day">save</button></div>` : '';
+  const actions = edit ? ''
+    : d.started ? '<button class="btn finish-btn">finish workout</button><button class="discard-btn" aria-label="discard workout" aria-expanded="false"><span>discard</span></button>'
     : list.length ? '<button class="btn start-btn">start workout</button>' : '';
-  let h = routineBar(day, d.started);
+  let h = editBar + routineBar(day, d.started);
   if (d.started && draftHasReps(d) && d.date !== todayStr()) h += `<p class="note">Unfinished workout from ${esc(niceDate(d.date))}. Finish or discard it.</p>`;
   if (actions) h += `<div class="finish">${actions}</div>`;
   if (d.started && !edit) h += `<div class="meta">
@@ -482,6 +483,12 @@ function choose(ev) {
 }
 app.addEventListener('focusin', ev => { if (ev.target.matches('.w, .r')) choose(ev); });
 app.addEventListener('click', choose);
+// red dot on the finish button: first tap stretches it into "discard", a tap anywhere else shrinks it back
+document.addEventListener('click', ev => {
+  const dot = $('.discard-btn'); if (!dot) return;
+  const open = dot.contains(ev.target);
+  dot.classList.toggle('open', open); dot.setAttribute('aria-expanded', open);
+});
 app.addEventListener('click', ev => {
   const t = ev.target.closest('button'); if (!t) return;
   const sec = t.closest('.ex'), exId = sec && sec.dataset.ex;
@@ -532,7 +539,8 @@ app.addEventListener('click', ev => {
   else if (c.contains('start-btn')) { Object.assign(S.draft, { started: true, startedAt: Date.now(), date: todayStr() }); S.ui.adding = false; render(); }
   else if (c.contains('finish-btn')) finish();
   else if (c.contains('discard-btn')) {
-    if (!draftHasReps(S.draft) || confirm('Discard this workout?')) { S.draft = null; render(); }
+    // ignored while still stretching, so a double tap can't discard
+    if (c.contains('open') && !t.getAnimations({ subtree: true }).length) { S.draft = null; render(); toast('Workout discarded'); }
   }
   else if (c.contains('del-sess')) {
     if (confirm('Delete this session? This cannot be undone.')) { S.sessions = S.sessions.filter(s => s.id !== t.dataset.id); render(); }

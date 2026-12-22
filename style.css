@@ -191,9 +191,26 @@ input[type="checkbox"] { accent-color: var(--tint); width: 20px; height: 20px; v
 .add { margin: 12px 0; }
 .toggle-add { display: block; width: 100%; text-align: left; background: var(--card); border-radius: 12px; padding: 13px 16px; font-weight: 500; }
 .add-box { margin-top: 10px; }
-.finish { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; }
-.finish .btn { flex: 1; padding: 13px; font-size: 17px; border-radius: 12px; }
-.finish .link { min-height: 44px; }
+.finish { display: flex; position: relative; margin: 0 0 12px; }
+.finish .btn { flex: 1; padding: 13px; font-size: 17px; border-radius: 12px; transition: transform .1s ease-out, opacity .1s ease-out, padding .35s cubic-bezier(.32, .72, 0, 1); }
+.finish:has(.open) .btn { padding-right: 102px; padding-left: 0; }
+/* red dot inside the finish button; a tap stretches it into the discard button */
+.discard-btn { position: absolute; right: 6px; top: 0; bottom: 0; width: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
+.discard-btn.open { width: 96px; }
+.discard-btn span {
+  position: absolute; right: 0; top: 6px; bottom: 6px; width: 96px; display: grid; place-items: center;
+  background: #d92d20; color: transparent; font-size: 15px; font-weight: 600;
+  clip-path: inset(calc(50% - 7px) 15px calc(50% - 7px) calc(100% - 29px) round 7px);
+  transition: clip-path .35s cubic-bezier(.32, .72, 0, 1), color .1s;
+}
+.discard-btn.open span { clip-path: inset(0 0 0 0 round 7px); color: #fff; transition-duration: .35s, .2s; transition-delay: 0s, .1s; }
+@media (prefers-reduced-motion: reduce) { .finish .btn, .discard-btn span { transition: none; } }
+
+/* editing: quiet bar, so save never looks like start / finish */
+.edit-bar { display: flex; align-items: center; gap: 20px; margin: 0 0 12px; }
+.edit-bar .link { min-height: 44px; }
+.edit-bar .cancel-day { margin-right: auto; }
+.edit-bar .btn { background: var(--done); color: var(--fg); }
 
 /* grouped inset lists */
 ul.plain { list-style: none; padding: 0; margin: 0; background: var(--card); border-radius: 12px; overflow: hidden; }
