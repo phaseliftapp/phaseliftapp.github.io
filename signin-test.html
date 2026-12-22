@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Sign-in test</title>
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+  <style>
+    :root { color-scheme: light dark; }
+    body { font: 17px/1.5 system-ui, sans-serif; max-width: 480px; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) 20px; }
+    button { font: inherit; font-weight: 600; width: 100%; min-height: 50px; margin-top: 12px; }
+    dt { opacity: .65; font-size: 14px; } dd { margin: 0 0 12px; font-weight: 600; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <h1>Sign-in test</h1>
+  <dl>
+    <dt>Opened from</dt><dd id="mode"></dd>
+    <dt>Account</dt><dd id="account">checking…</dd>
+    <dt>Last result</dt><dd id="result">nothing yet</dd>
+  </dl>
+  <button id="in" disabled>Continue with Google</button>
+  <button id="out" disabled>Sign out</button>
+  <script type="module">
+    import config from './firebase-config.js';
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
+    import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
+
+    const $ = id => document.getElementById(id);
+    const show = text => { $('result').textContent = `${text} (${new Date().toLocaleTimeString()})`; };
+    const attempt = (name, action) => () => {
+      show(`${name}: waiting…`);
+      action().then(() => show(`${name}: worked`), e => show(`${name}: failed, ${e.code || e.message}`));
+    };
+    $('mode').textContent = navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'home screen app' : 'browser tab';
+
+    if (!config.apiKey) $('account').textContent = 'Firebase settings not added yet';
+    else {
+      const auth = getAuth(initializeApp(config));
+      onAuthStateChanged(auth, user => { $('account').textContent = user ? `signed in as ${user.email}` : 'signed out'; });
+      $('in').onclick = attempt('Sign in', () => signInWithPopup(auth, new GoogleAuthProvider()));
+      $('out').onclick = attempt('Sign out', () => signOut(auth));
+      $('in').disabled = $('out').disabled = false;
+    }
+  </script>
+</body>
+</html>
