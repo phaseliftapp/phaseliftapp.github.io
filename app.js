@@ -183,7 +183,8 @@ function getEntry(d, exId) {
   if (!en || !en.touched) {
     const a = analyze(exId);
     const w = a.rec ? a.rec.w : '';
-    const n = a.last ? Math.max(1, Math.min(6, a.last.sets.length)) : 3;
+    const planned = (currentDay().sets || {})[exId]; // set count chosen while editing the routine
+    const n = planned || (a.last ? Math.max(1, Math.min(6, a.last.sets.length)) : 3);
     en = d.entries[exId] = { sets: Array.from({ length: n }, () => ({ w: w === '' ? '' : String(w), r: '' })), off: en ? en.off : false, touched: false };
   }
   return en;
@@ -220,7 +221,9 @@ function routineBar(day, live) {
   if (day === S.ui.form) return `<div class="routine"><input class="day-name" value="${esc(day.name)}" placeholder="routine name" aria-label="routine name" maxlength="40"></div>`;
   return `<div class="routine"><select class="pick-day" aria-label="routine">${S.days.map(x => `<option value="${x.id}" ${x === day ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button class="link edit-day">edit</button><button class="link new-day">+ new</button></div>`;
 }
-function openRoutine(id) { Object.assign(S.ui, { day: id, adding: false, form: null }); render(); }
+// adding or removing a set while editing changes the routine's set count
+function planSets(day, exId) { if (day === S.ui.form) (day.sets = day.sets || {})[exId] = S.draft.entries[exId].sets.length; }
+function openRoutine(id) { Object.assign(S.ui, { day: id, adding: false, form: null, backup: null }); render(); }
 
 // rest times in 15 s steps up to 5 min
 const restOptions = sel => Array.from({ length: 21 }, (_, i) => i * 15).map(s => `<option value="${s}" ${s === sel ? 'selected' : ''}>${s ? clock(s * 1000) : 'off'}</option>`).join('');
@@ -251,11 +254,11 @@ function viewToday() {
         ${rec ? `<span class="target"><span class="tag t-${rec.k}">${rec.tag}</span> ${fmt(rec.w)} kg × ${esc(rec.target)}</span>` : ''}
       </div>
       ${edit ? `<p class="tools"><button class="link mv" data-d="-1" ${idx === 0 ? 'disabled' : ''}>↑ up</button><button class="link mv" data-d="1" ${idx === list.length - 1 ? 'disabled' : ''}>↓ down</button><button class="link rm">remove</button></p>` : ''}
-      ${!edit ? `<div class="sets">${en.sets.map((s, i) => `
-        <div class="set${s.done ? ' done' : ''}"><div class="row"><span class="n">${i + 1}</span><input class="w" data-i="${i}" inputmode="decimal" value="${esc(s.w)}" aria-label="weight set ${i + 1}"><span class="u">kg ×</span><input class="r" data-i="${i}" inputmode="numeric" value="${esc(s.r)}" placeholder="${rec && rec.k === 'hold' ? '' : a.cfg.repMin}" aria-label="reps set ${i + 1}"><span class="u">reps</span><button class="done-set" data-i="${i}" aria-pressed="${!!s.done}" aria-label="mark set ${i + 1} done" ${d.started ? '' : 'disabled'}>✓</button>${en.sets.length > 1 ? `<button class="link del-set" data-i="${i}" aria-label="remove set">×</button>` : ''}</div>${prevSets(exId, i)}</div>`).join('')}
+      <div class="sets">${en.sets.map((s, i) => `
+        <div class="set${s.done ? ' done' : ''}"><div class="row"><span class="n">${i + 1}</span><input class="w" data-i="${i}" inputmode="decimal" value="${esc(s.w)}" aria-label="weight set ${i + 1}"><span class="u">kg ×</span><input class="r" data-i="${i}" inputmode="numeric" value="${esc(s.r)}" placeholder="${rec && rec.k === 'hold' ? '' : a.cfg.repMin}" aria-label="reps set ${i + 1}"><span class="u">reps</span><button class="done-set" data-i="${i}" aria-pressed="${!!s.done}" aria-label="mark set ${i + 1} done" ${d.started && !edit ? '' : 'disabled'}>✓</button>${en.sets.length > 1 ? `<button class="link del-set" data-i="${i}" aria-label="remove set">×</button>` : ''}</div>${prevSets(exId, i)}</div>`).join('')}
       </div>
       <div class="ex-foot"><button class="link add-set">+ set</button><label class="rest-pick">rest <select class="rest-time">${restOptions(a.cfg.rest)}</select></label><label class="check"><input type="checkbox" class="ex-off" ${en.off ? 'checked' : ''}> off day</label></div>
-      <p class="hint">${esc(hintFor(exId))}</p>` : ''}
+      <p class="hint">${esc(hintFor(exId))}</p>
     </section>`;
   });
   h += `<div class="add">
@@ -485,8 +488,8 @@ app.addEventListener('click', ev => {
   const day = currentDay();
   const c = t.classList;
 
-  if (c.contains('new-day')) { S.ui.form = { id: 'd-' + uid(), name: '', exercises: [] }; S.ui.adding = false; render(); $('.day-name').focus(); }
-  else if (c.contains('edit-day')) { S.ui.form = { id: day.id, name: day.name, exercises: exerciseList(day).slice() }; S.ui.adding = false; render(); }
+  if (c.contains('new-day')) { S.ui.form = { id: 'd-' + uid(), name: '', exercises: [], sets: {} }; S.ui.adding = false; render(); $('.day-name').focus(); }
+  else if (c.contains('edit-day')) { S.ui.form = { id: day.id, name: day.name, exercises: exerciseList(day).slice(), sets: { ...day.sets } }; S.ui.backup = JSON.parse(JSON.stringify(S.draft.entries)); S.ui.adding = false; render(); }
   else if (c.contains('save-day')) {
     const saved = S.days.find(x => x.id === day.id), live = S.draft.started;
     if (!live && !$('.day-name').value.trim()) { $('.day-name').focus(); return toast('Name your routine'); }
@@ -497,10 +500,10 @@ app.addEventListener('click', ev => {
     Object.keys(S.draft.entries).forEach(k => day.exercises.includes(k) || delete S.draft.entries[k]);
     openRoutine(day.id); toast('Saved');
   }
-  else if (c.contains('cancel-day')) openRoutine(S.ui.day);
+  else if (c.contains('cancel-day')) { if (S.ui.backup) S.draft.entries = S.ui.backup; openRoutine(S.ui.day); }
   else if (c.contains('add-set')) {
     const en = S.draft.entries[exId], l = en.sets[en.sets.length - 1];
-    en.sets.push({ w: l ? l.w : '', r: l ? l.r : '' }); en.touched = true; render();
+    en.sets.push({ w: l ? l.w : '', r: l ? l.r : '' }); en.touched = true; planSets(day, exId); render();
     const inputs = app.querySelectorAll(`.ex[data-ex="${CSS.escape(exId)}"] .r`); inputs[inputs.length - 1].focus();
   }
   else if (c.contains('done-set')) {
@@ -512,7 +515,7 @@ app.addEventListener('click', ev => {
     // toggle in place (no re-render) so only this row animates
     t.closest('.set').classList.toggle('done', s.done); t.setAttribute('aria-pressed', s.done);
   }
-  else if (c.contains('del-set')) { const en = S.draft.entries[exId]; en.sets.splice(+t.dataset.i, 1); en.touched = true; render(); }
+  else if (c.contains('del-set')) { const en = S.draft.entries[exId]; en.sets.splice(+t.dataset.i, 1); en.touched = true; planSets(day, exId); render(); }
   else if (c.contains('mv')) {
     const l = exerciseList(day), i = l.indexOf(exId), j = i + +t.dataset.d;
     if (j >= 0 && j < l.length) { [l[i], l[j]] = [l[j], l[i]]; render(); }
