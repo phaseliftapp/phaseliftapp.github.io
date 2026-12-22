@@ -23,6 +23,7 @@ The trend chart uses estimated 1-rep max (Epley), so different weight × rep com
 - Create a routine (name + exercises), pick it on the Workout screen, then start the workout; rename or delete it under **edit**
 - Add or remove exercises mid-workout; at finish, choose to update the routine or keep the change to that workout only
 - Workout timer from start to finish, saved in history
+- Rest countdown after each ticked set, with a rest time per exercise and a default in settings
 - ~75 built-in exercises with search (aliases like "rdl", "ohp"), plus custom exercises
 - Weights prefilled with next week's target; in-progress workouts survive a refresh
 - Per-exercise rep range, weight step, and manual "next weight" override

@@ -24,9 +24,9 @@ const e1rm = (w, r) => r > 0 ? w * (1 + r / 30) : 0; // Epley estimate
 function fresh() {
   return {
     v: 2,
-    settings: { repMin: 7, repMax: 10 },
+    settings: { repMin: 7, repMax: 10, rest: 90 },
     custom: [],          // user-created exercises
-    prefs: {},           // per-exercise overrides {repMin, repMax, inc}
+    prefs: {},           // per-exercise overrides {repMin, repMax, inc, rest}
     days: JSON.parse(JSON.stringify(DEFAULT_DAYS)),
     sessions: [],        // {id, date, createdAt, ms (workout length), dayId, dayName, entries:[{exId, sets:[{w,r}], off}]}
     overrides: [],       // manual "next weight" settings {id, exId, date, createdAt, w}
@@ -70,6 +70,7 @@ function cfg(id) {
     repMin: p.repMin ?? S.settings.repMin,
     repMax: p.repMax ?? S.settings.repMax,
     inc: p.inc ?? EQUIP_INC[e.equip] ?? 2.5,
+    rest: p.rest ?? S.settings.rest ?? 90, // seconds, 0 = off
   };
 }
 const byTime = (a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.createdAt || 0) - (b.createdAt || 0);
@@ -221,6 +222,9 @@ function routineBar(day, live) {
 }
 function openRoutine(id) { Object.assign(S.ui, { day: id, adding: false, form: null }); render(); }
 
+// rest times in 15 s steps up to 5 min
+const restOptions = sel => Array.from({ length: 21 }, (_, i) => i * 15).map(s => `<option value="${s}" ${s === sel ? 'selected' : ''}>${s ? clock(s * 1000) : 'off'}</option>`).join('');
+
 function viewToday() {
   const day = currentDay();
   if (!day) return `<p class="muted">No routines yet.</p><div class="finish"><button class="btn new-day">create routine</button></div>`;
@@ -250,7 +254,7 @@ function viewToday() {
       ${!edit ? `<div class="sets">${en.sets.map((s, i) => `
         <div class="set${s.done ? ' done' : ''}"><div class="row"><span class="n">${i + 1}</span><input class="w" data-i="${i}" inputmode="decimal" value="${esc(s.w)}" aria-label="weight set ${i + 1}"><span class="u">kg ×</span><input class="r" data-i="${i}" inputmode="numeric" value="${esc(s.r)}" placeholder="${rec && rec.k === 'hold' ? '' : a.cfg.repMin}" aria-label="reps set ${i + 1}"><span class="u">reps</span><button class="done-set" data-i="${i}" aria-pressed="${!!s.done}" aria-label="mark set ${i + 1} done" ${d.started ? '' : 'disabled'}>✓</button>${en.sets.length > 1 ? `<button class="link del-set" data-i="${i}" aria-label="remove set">×</button>` : ''}</div>${prevSets(exId, i)}</div>`).join('')}
       </div>
-      <div class="ex-foot"><button class="link add-set">+ set</button><label class="check"><input type="checkbox" class="ex-off" ${en.off ? 'checked' : ''}> off day</label></div>
+      <div class="ex-foot"><button class="link add-set">+ set</button><label class="rest-pick">rest <select class="rest-time">${restOptions(a.cfg.rest)}</select></label><label class="check"><input type="checkbox" class="ex-off" ${en.off ? 'checked' : ''}> off day</label></div>
       <p class="hint">${esc(hintFor(exId))}</p>` : ''}
     </section>`;
   });
@@ -360,6 +364,7 @@ function viewSettings() {
   return `<h2>Settings</h2>
     <form class="defaults">
       <label>default rep range <input name="repMin" inputmode="numeric" value="${S.settings.repMin}"> – <input name="repMax" inputmode="numeric" value="${S.settings.repMax}"></label>
+      <label>default rest <select name="rest">${restOptions(S.settings.rest ?? 90)}</select></label>
       <button class="btn">save</button>
     </form>
     <h3>Data</h3>
@@ -387,7 +392,42 @@ function render() {
 
 /* ---------- events ---------- */
 // elapsed time comes from the start timestamp, so it stays right after a reload or a locked phone
-setInterval(() => { const t = $('.timer'); if (t && S.draft) t.textContent = clock(Date.now() - S.draft.startedAt); }, 1000);
+function tick() {
+  const t = $('.timer'), d = S.draft, rest = d && d.rest, bar = $('#rest');
+  if (t && d) t.textContent = clock(Date.now() - d.startedAt);
+  const left = rest ? rest.end - Date.now() : 0;
+  if (rest && left <= 0) { delete d.rest; save(); beep(); toast('Rest over, next set'); }
+  bar.hidden = left <= 0;
+  if (left > 0) {
+    $('b', bar).textContent = clock(Math.ceil(left / 1000) * 1000);
+    bar.style.setProperty('--left', left / rest.total);
+  }
+}
+setInterval(tick, 250);
+
+/* rest countdown: starts when a set is ticked, lives in the draft so it survives a reload */
+let audio;
+function startRest(exId) {
+  const ms = cfg(exId).rest * 1000;
+  if (!ms) return;
+  S.draft.rest = { end: Date.now() + ms, total: ms };
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) { /* no sound */ } // needs a tap to unlock
+}
+function beep() {
+  if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  if (!audio) return;
+  [0, .25, .5].forEach(at => {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
+    o.frequency.value = 880; g.gain.setValueAtTime(.3, t); g.gain.exponentialRampToValueAtTime(.001, t + .18);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .2);
+  });
+}
+$('#rest').addEventListener('click', ev => {
+  const t = ev.target.closest('button'), rest = S.draft && S.draft.rest; if (!t || !rest) return;
+  if (t.dataset.add) { rest.end += t.dataset.add * 1000; rest.total = Math.max(rest.total, rest.end - Date.now()); }
+  if (!t.dataset.add || rest.end <= Date.now()) delete S.draft.rest; // skipped
+  save(); tick();
+});
 let toastTimer;
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
@@ -421,6 +461,7 @@ app.addEventListener('change', ev => {
   const t = ev.target;
   if (t.classList.contains('sess-off')) { S.draft.off = t.checked; render(); }
   else if (t.classList.contains('ex-off')) { const en = S.draft.entries[t.closest('.ex').dataset.ex]; en.off = t.checked; en.touched = true; render(); }
+  else if (t.classList.contains('rest-time')) { const id = t.closest('.ex').dataset.ex; S.prefs[id] = { ...S.prefs[id], rest: +t.value }; save(); }
   else if (t.classList.contains('pick-day')) openRoutine(t.value);
   else if (t.classList.contains('on-day')) {
     const d = S.days.find(x => x.id === t.dataset.day), id = t.dataset.ex;
@@ -465,7 +506,9 @@ app.addEventListener('click', ev => {
   else if (c.contains('done-set')) {
     const en = S.draft.entries[exId], s = en.sets[+t.dataset.i];
     if (!s.done && !(parseInt(s.r, 10) > 0)) return toast('Enter reps first');
-    s.done = !s.done; en.touched = true; save();
+    s.done = !s.done; en.touched = true;
+    delete S.draft.rest; if (s.done) startRest(exId);
+    save(); tick();
     // toggle in place (no re-render) so only this row animates
     t.closest('.set').classList.toggle('done', s.done); t.setAttribute('aria-pressed', s.done);
   }
@@ -519,9 +562,10 @@ app.addEventListener('submit', ev => {
     S.custom.push(e); save(); location.hash = '#ex/' + encodeURIComponent(e.id); toast('Exercise created');
   }
   else if (c.contains('prefs')) {
-    const id = f.dataset.ex, p = { repMin: int('repMin'), repMax: int('repMax'), inc: num(fd.get('inc')) ?? undefined };
+    const id = f.dataset.ex, { rest } = S.prefs[id] || {}, p = { repMin: int('repMin'), repMax: int('repMax'), inc: num(fd.get('inc')) ?? undefined };
     if (p.repMin && p.repMax && p.repMin > p.repMax) return toast('Min reps must be ≤ max reps');
     Object.keys(p).forEach(k => (p[k] === undefined || p[k] <= 0) && delete p[k]);
+    if (rest !== undefined) p.rest = rest; // set on the workout page
     if (Object.keys(p).length) S.prefs[id] = p; else delete S.prefs[id];
     render(); toast('Saved');
   }
@@ -533,7 +577,7 @@ app.addEventListener('submit', ev => {
   else if (c.contains('defaults')) {
     const a = int('repMin'), b = int('repMax');
     if (!a || !b || a > b) return toast('Enter a valid range, e.g. 7 – 10');
-    S.settings.repMin = a; S.settings.repMax = b; render(); toast('Saved');
+    Object.assign(S.settings, { repMin: a, repMax: b, rest: int('rest') }); render(); toast('Saved');
   }
 });
 
