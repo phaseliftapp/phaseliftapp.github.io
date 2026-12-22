@@ -10,7 +10,8 @@ const r2 = n => Math.round(n * 100) / 100;
 const fmt = n => (n == null || isNaN(n)) ? '–' : String(r2(n));
 const same = (a, b) => Math.abs(a - b) < 1e-6;
 const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
-const todayStr = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const dateStr = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; // local yyyy-mm-dd
+const todayStr = () => dateStr(new Date());
 const shortDate = s => s.split('-').reverse().join('/'); // yyyy-mm-dd -> dd/mm/yyyy
 const niceDate = s => `${new Date(s + 'T00:00').toLocaleDateString('en', { weekday: 'short' })} ${shortDate(s)}`;
 const clock = ms => { // running timer: 4:05, 1:04:05
@@ -212,7 +213,7 @@ const app = $('#app');
 
 function nav() {
   const r = (location.hash.slice(1) || 'today').split('/')[0];
-  document.querySelectorAll('header nav a').forEach(a => a.classList.toggle('on', a.dataset.r === r || (r === 'ex' && a.dataset.r === 'exercises')));
+  document.querySelectorAll('header nav a').forEach(a => a.classList.toggle('on', a.dataset.r === r || (['ex', 'exercises'].includes(r) && a.dataset.r === 'settings')));
 }
 
 // top of Today: name field while creating or editing, title during a workout, otherwise the picker
@@ -295,9 +296,70 @@ function viewHistory() {
     </section>`).join('');
 }
 
+/* ---------- stats ---------- */
+const hexes = {}; // tiled body figures, built on first use
+let monthShift = 0; // 0 = this month, -1 = last month
+function calendar() {
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth() + monthShift;
+  const first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate(), blanks = (first.getDay() + 6) % 7; // weeks start on Monday
+  const trained = new Set(S.sessions.map(s => s.date)), today = todayStr();
+  let count = 0, cells = '';
+  for (let i = 1; i <= days; i++) {
+    const ds = dateStr(new Date(y, m, i)), on = trained.has(ds);
+    count += on;
+    cells += `<span class="${on ? 'on' : ''}${ds === today ? ' today' : ''}"${i === 1 ? ` style="grid-column:${blanks + 1}"` : ''}${on ? ` aria-label="${i}, trained"` : ''}>${i}</span>`;
+  }
+  const older = S.sessions.some(s => s.date < dateStr(first));
+  return `<section class="cal">
+    <div class="cal-head"><b>${first.toLocaleDateString('en', { month: 'long', year: 'numeric' })}</b><span class="muted">${count} day${count === 1 ? '' : 's'}</span>
+      <button class="link month" data-d="-1" aria-label="previous month" ${older ? '' : 'disabled'}>‹</button><button class="link month" data-d="1" aria-label="next month" ${monthShift < 0 ? '' : 'disabled'}>›</button></div>
+    <div class="cal-grid">${[...'MTWTFSS'].map(d => `<i>${d}</i>`).join('')}${cells}</div>
+  </section>`;
+}
+// per body part since a date: sets, volume (kg x reps), training load and average strength change across its exercises
+function muscleStats(since) {
+  const out = Object.fromEntries(MUSCLES.map(m => [m, { m, sets: 0, vol: 0, load: 0, gains: [] }]));
+  const recent = S.sessions.filter(s => s.date >= since);
+  for (const id of new Set(recent.flatMap(s => s.entries.map(e => e.exId)))) {
+    const o = out[exById(id).muscle]; if (!o) continue;
+    const points = analyze(id).points, best = Math.max(...points.map(p => p.v));
+    recent.flatMap(s => s.entries).filter(e => e.exId === id).flatMap(e => e.sets).forEach(({ w, r }) => {
+      o.sets++; o.vol += w * r;
+      // load: reps x weight as a share of your best on that exercise, so heavy leg lifts don't drown out curls
+      o.load += r * (best ? w / best : .7); // .7: bodyweight sets have no logged weight
+    });
+    // first session against the better of the last two, so one bad day doesn't read as lost strength
+    const v = points.filter(p => !p.off && p.v > 0 && p.date >= since).map(p => p.v);
+    if (v.length > 1) o.gains.push(Math.max(...v.slice(-2)) / v[0] - 1);
+  }
+  const list = Object.values(out).sort((x, y) => y.load - x.load), max = list[0].load || 1;
+  list.forEach(x => {
+    x.heat = Math.min(4, Math.floor(x.load / max * 5)); // five steps, 0 = lacking, 4 = trained
+    x.gain = x.gains.length ? Math.round(x.gains.reduce((p, q) => p + q) / x.gains.length * 100) : null;
+  });
+  return list;
+}
+function viewStats() {
+  const since = new Date(); since.setDate(since.getDate() - 27);
+  const stats = muscleStats(dateStr(since));
+  const colour = i => `style="--heat:var(--h${i})"`;
+  const figure = side => `<figure><svg viewBox="8 0 84 202" aria-hidden="true">${Object.entries(hexes[side] = hexes[side] || hexBody(side))
+    .map(([m, d]) => `<path d="${d}" ${m === 'skin' ? 'class="skin"' : colour(stats.find(x => x.m === m).heat)}/>`).join('')}</svg><figcaption>${side}</figcaption></figure>`;
+  const gain = g => g === null ? '<span class="muted">–</span>' : g > 0 ? `<span class="t-up">↑ ${g}%</span>` : g < 0 ? `<span class="t-deload">↓ ${-g}%</span>` : '<span class="muted">=</span>';
+  return `<h2>Stats</h2>${calendar()}
+    <h3>Last 4 weeks</h3>
+    <section class="body">
+      <div class="figures">${figure('front')}${figure('back')}</div>
+      <div class="heat-bar"><span>lacking</span>${[0, 1, 2, 3, 4].map(i => `<i ${colour(i)}></i>`).join('')}<span>trained</span></div>
+      <table><thead><tr><th></th><th>sets</th><th>volume</th><th>strength</th></tr></thead>
+        <tbody>${stats.map(x => `<tr${x.sets ? '' : ' class="muted"'}><th><i ${colour(x.heat)}></i>${x.m}</th><td>${x.sets}</td><td>${Math.round(x.vol).toLocaleString('en')} kg</td><td>${gain(x.gain)}</td></tr>`).join('')}</tbody></table>
+    </section>`;
+}
+
 function viewExercises() {
   const q = S.ui.exQ || '';
-  return `<h2>Exercises</h2>
+  return `<p><a href="#settings">← settings</a></p>
+    <h2>Exercises</h2>
     <input class="search ex-q" placeholder="search ${allEx().length} exercises" value="${esc(q)}">
     <div class="ex-list">${exList(q)}</div>
     <h3>Create custom exercise</h3>
@@ -366,6 +428,8 @@ function viewExercise(id) {
 
 function viewSettings() {
   return `<h2>Settings</h2>
+    <ul class="plain"><li><a href="#exercises">Exercises</a><span class="muted">${allEx().length} ›</span></li></ul>
+    <h3>Defaults</h3>
     <form class="defaults">
       <label>default rep range <input name="repMin" inputmode="numeric" value="${S.settings.repMin}"> – <input name="repMax" inputmode="numeric" value="${S.settings.repMax}"></label>
       <label>default rest <select name="rest">${restOptions(S.settings.rest ?? 90)}</select></label>
@@ -389,7 +453,7 @@ function viewSettings() {
 function render() {
   nav();
   const [r, arg] = (location.hash.slice(1) || 'today').split('/');
-  const views = { today: viewToday, history: viewHistory, exercises: viewExercises, settings: viewSettings, ex: () => viewExercise(decodeURIComponent(arg || '')) };
+  const views = { today: viewToday, history: viewHistory, stats: viewStats, exercises: viewExercises, settings: viewSettings, ex: () => viewExercise(decodeURIComponent(arg || '')) };
   app.innerHTML = (views[r] || viewToday)();
   save();
 }
@@ -549,6 +613,7 @@ app.addEventListener('click', ev => {
     const d = S.days.find(x => x.id === t.dataset.day);
     if (confirm(`Delete "${d.name}"? Logged sessions stay in history.`)) { S.days = S.days.filter(x => x !== d); S.draft = null; openRoutine(null); }
   }
+  else if (c.contains('month')) { monthShift += +t.dataset.d; render(); }
   else if (c.contains('export')) exportData();
   else if (c.contains('reset')) {
     if (confirm('Erase all workouts, settings and custom exercises? Export a backup first if unsure.')) { S = fresh(); render(); toast('Erased'); }
@@ -648,6 +713,6 @@ function importFile(file) {
   rd.readAsText(file);
 }
 
-window.addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { monthShift = 0; render(); scrollTo(0, 0); });
 render();
 })();

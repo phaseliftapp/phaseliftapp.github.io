@@ -1,4 +1,4 @@
-// Built-in exercise library. Add your own from the Exercises page in the app.
+// Built-in exercise library. Add your own in the app under Settings > Exercises.
 // Fields: id, name, muscle, equipment, search aliases.
 
 const EQUIP_INC = {

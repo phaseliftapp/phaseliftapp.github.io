@@ -80,7 +80,7 @@ header nav a.on { color: var(--tint); }
 header nav a:active { opacity: .6; }
 nav a[data-r="today"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11'/%3E%3C/svg%3E"); }
 nav a[data-r="history"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E"); }
-nav a[data-r="exercises"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01'/%3E%3C/svg%3E"); }
+nav a[data-r="stats"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M5.5 19v-6M12 19V5M18.5 19v-10'/%3E%3C/svg%3E"); }
 nav a[data-r="settings"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 7h9M19 7h1M4 17h3M13 17h7'/%3E%3Ccircle cx='16' cy='7' r='2.5'/%3E%3Ccircle cx='10' cy='17' r='2.5'/%3E%3C/svg%3E"); }
 
 .muted, .why { color: var(--muted); }
@@ -225,6 +225,36 @@ ul.plain li a { color: var(--fg); }
 .sess ul.plain { border-radius: 0; background: none; }
 .sess ul.plain li { padding: 8px 0; font-size: 15px; }
 .sess .ex-head { margin-bottom: 2px; flex-wrap: nowrap; }
+
+/* stats */
+.cal, .body { background: var(--card); border-radius: 12px; padding: 14px 16px; }
+.cal-head { display: flex; align-items: center; gap: 10px; margin: -6px 0 4px; }
+.cal-head .muted { flex: 1; font-size: 15px; white-space: nowrap; }
+.cal-head .link { width: 36px; height: 44px; font-size: 26px; line-height: 1; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px 0; justify-items: center; font-size: 15px; font-variant-numeric: tabular-nums; }
+.cal-grid i { font-style: normal; font-size: 12px; color: var(--faint); }
+.cal-grid span { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
+.cal-grid .today { box-shadow: inset 0 0 0 1.5px var(--faint); color: var(--fg); }
+.cal-grid .on { background: var(--tint); color: var(--on-tint); font-weight: 600; }
+/* heat map: five steps from cool (lacking) to warm (trained) */
+.figures { display: flex; justify-content: center; gap: 28px; margin: 4px 0 16px; }
+.heat-bar { display: flex; align-items: center; gap: 3px; margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+.heat-bar i { flex: 1; height: 8px; }
+.heat-bar span:first-child { margin-right: 7px; }
+.heat-bar span:last-child { margin-left: 7px; }
+.figures figure { margin: 0; text-align: center; }
+.figures svg { display: block; height: 250px; }
+.figures figcaption { font-size: 12px; color: var(--muted); margin-top: 6px; }
+.body { --h0: #3b82f6; --h1: #22b8cf; --h2: #facc15; --h3: #fb923c; --h4: #ef4444; }
+.figures path { fill: var(--heat); }
+.body th i, .heat-bar i { background: var(--heat); }
+.figures .skin { fill: var(--fill); }
+.body table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.body th { text-align: left; font-weight: 500; text-transform: capitalize; }
+.body td, .body thead th { text-align: right; white-space: nowrap; }
+.body thead th { font-size: 12px; font-weight: 400; color: var(--muted); text-transform: none; }
+.body tbody tr > * { padding: 9px 0; border-top: .5px solid var(--line); }
+.body th i { display: inline-block; width: 11px; height: 12px; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); margin-right: 10px; vertical-align: -1px; }
 
 /* exercise page */
 .big { font-size: 20px; margin-top: 8px; }

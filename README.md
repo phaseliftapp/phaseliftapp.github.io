@@ -27,7 +27,8 @@ The trend chart uses estimated 1-rep max (Epley), so different weight × rep com
 - ~75 built-in exercises with search (aliases like "rdl", "ohp"), plus custom exercises
 - Weights prefilled with next week's target; in-progress workouts survive a refresh
 - Per-exercise rep range, weight step, and manual "next weight" override
-- History, strength trend chart, JSON export / import
+- Stats: calendar of gym days, and for the last 4 weeks a hexagon body heat map (cool = lacking, warm = trained) with sets, volume and strength change per body part
+- History, strength trend chart per exercise, JSON export / import
 - Light and dark mode, works at phone width
 
 ## Run it
@@ -47,4 +48,5 @@ Data is stored in the browser's `localStorage`, so it stays on the device you lo
 - `index.html`: page shell
 - `style.css`: styles
 - `exercises.js`: exercise library, default weight steps, default workout days
+- `body.js`: body figure for the stats heat map
 - `app.js`: progression engine, views and storage
