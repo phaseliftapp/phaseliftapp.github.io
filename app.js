@@ -211,9 +211,13 @@ function hintFor(exId) {
 /* ---------- views ---------- */
 const app = $('#app');
 
+const route = hash => (hash.slice(1) || 'today').split('/')[0];
+let from = 'exercises'; // page an exercise was opened from: 'today' or 'exercises'
 function nav() {
-  const r = (location.hash.slice(1) || 'today').split('/')[0];
-  document.querySelectorAll('header nav a').forEach(a => a.classList.toggle('on', a.dataset.r === r || (['ex', 'exercises'].includes(r) && a.dataset.r === 'settings')));
+  let r = route(location.hash);
+  if (r === 'ex') r = from;
+  if (r === 'exercises') r = 'settings'; // the list lives under settings
+  document.querySelectorAll('header nav a').forEach(a => a.classList.toggle('on', a.dataset.r === r));
 }
 
 // top of Today: name field while creating or editing, title during a workout, otherwise the picker
@@ -291,8 +295,8 @@ function viewHistory() {
   if (!ss.length) return `<h2>History</h2><p class="muted">Nothing logged yet.</p>`;
   return `<h2>History</h2>` + ss.map(s => `
     <section class="sess">
-      <div class="ex-head"><span><b>${esc(niceDate(s.date))}</b> · ${esc(s.dayName || '')}${s.ms ? ` · ${duration(s.ms)}` : ''}</span><button class="link del-sess" data-id="${s.id}">delete</button></div>
-      <ul class="plain">${s.entries.map(e => `<li><span>${esc(exById(e.exId).name)}</span><span class="muted">${esc(setsText(e.sets))}${e.off ? ' · off' : ''}</span></li>`).join('')}</ul>
+      <div class="ex-head"><div><b>${esc(niceDate(s.date))}</b><p class="muted">${[s.dayName && esc(s.dayName), s.ms && duration(s.ms)].filter(Boolean).join(' · ')}</p></div><button class="link del-sess" data-id="${s.id}">delete</button></div>
+      <ul class="plain">${s.entries.map(e => `<li><span>${esc(exById(e.exId).name)}</span><span class="muted">${esc(setsText(e.sets))}${e.off ? ' · off day' : ''}</span></li>`).join('')}</ul>
     </section>`).join('');
 }
 
@@ -372,15 +376,15 @@ function viewStats() {
 
 function viewExercises() {
   const q = S.ui.exQ || '';
-  return `<p><a href="#settings">← settings</a></p>
+  return `<p><a class="back" href="#settings">← settings</a></p>
     <h2>Exercises</h2>
     <input class="search ex-q" placeholder="search ${allEx().length} exercises" value="${esc(q)}">
     <div class="ex-list">${exList(q)}</div>
     <h3>Create custom exercise</h3>
     <form class="custom">
-      <input name="name" placeholder="name" required maxlength="60">
+      <input name="name" placeholder="name" aria-label="name" required maxlength="60">
       <select name="part" aria-label="muscle">${MUSCLES.map(m => `<optgroup label="${m}">${PARTS[m].map(s => `<option value="${m}:${s}">${s}</option>`).join('')}</optgroup>`).join('')}</select>
-      <select name="equip">${Object.keys(EQUIP_INC).map(m => `<option>${m}</option>`).join('')}</select>
+      <select name="equip" aria-label="equipment">${Object.keys(EQUIP_INC).map(m => `<option>${m}</option>`).join('')}</select>
       <button class="btn">add</button>
     </form>`;
 }
@@ -417,24 +421,24 @@ function chart(points) {
 function viewExercise(id) {
   const ex = exById(id), a = analyze(id), c = a.cfg, p = S.prefs[id] || {};
   const hist = S.sessions.filter(s => s.entries.some(e => e.exId === id)).sort(byTime).reverse();
-  return `<p><a href="#exercises">← exercises</a></p>
+  return `<p><a class="back" href="#${from}">← ${from === 'today' ? 'workout' : from}</a></p>
     <h2>${esc(ex.name)}</h2>
     <p class="muted">${esc(ex.muscle)}${ex.sub ? ` · ${esc(ex.sub)}` : ''} · ${esc(ex.equip)}${ex.equip === 'dumbbell' ? ' · log weight per dumbbell' : ''}${ex.equip === 'bodyweight' ? ' · log added weight, 0 if none' : ''}</p>
     ${a.rec ? `<p class="big"><span class="tag t-${a.rec.k}">${a.rec.tag}</span> next: <b>${fmt(a.rec.w)} kg × ${esc(a.rec.target)}</b></p><p class="why">${esc(a.rec.why)}</p>` : `<p class="muted">No sessions yet.</p>`}
     ${chart(a.points)}
     <h3>Settings for this exercise</h3>
     <form class="prefs" data-ex="${esc(id)}">
-      <label>rep range <input name="repMin" inputmode="numeric" value="${p.repMin ?? ''}" placeholder="${S.settings.repMin}"> – <input name="repMax" inputmode="numeric" value="${p.repMax ?? ''}" placeholder="${S.settings.repMax}"></label>
-      <label>increase by <input name="inc" inputmode="decimal" value="${p.inc ?? ''}" placeholder="${fmt(EQUIP_INC[ex.equip] ?? 2.5)}"> kg</label>
+      <label><span>rep range</span><input name="repMin" aria-label="minimum reps" inputmode="numeric" value="${p.repMin ?? ''}" placeholder="${S.settings.repMin}">–<input name="repMax" aria-label="maximum reps" inputmode="numeric" value="${p.repMax ?? ''}" placeholder="${S.settings.repMax}"></label>
+      <label><span>increase by</span><input name="inc" inputmode="decimal" value="${p.inc ?? ''}" placeholder="${fmt(EQUIP_INC[ex.equip] ?? 2.5)}"> kg</label>
       <button class="btn">save</button>
     </form>
     <form class="override" data-ex="${esc(id)}">
-      <label>set next weight yourself <input name="w" inputmode="decimal" placeholder="${a.rec ? fmt(a.rec.w) : 'kg'}"> kg</label>
+      <label><span>set next weight yourself</span><input name="w" inputmode="decimal" placeholder="${a.rec ? fmt(a.rec.w) : 'kg'}"> kg</label>
       <button class="btn">set</button>
     </form>
-    <p class="muted small">Using ${c.repMin}–${c.repMax} reps, +${fmt(c.inc)} kg steps. Blank fields use the defaults.</p>
+    <p class="muted small inset">Using ${c.repMin}–${c.repMax} reps, +${fmt(c.inc)} kg steps. Blank fields use the defaults.</p>
     <h3>In these routines</h3>
-    <p>${S.days.map(d => `<label class="check"><input type="checkbox" class="on-day" data-day="${d.id}" data-ex="${esc(id)}" ${d.exercises.includes(id) ? 'checked' : ''}> ${esc(d.name)}</label>`).join(' ')}</p>
+    <ul class="plain">${S.days.map(d => `<li><label class="check"><input type="checkbox" class="on-day" data-day="${d.id}" data-ex="${esc(id)}" ${d.exercises.includes(id) ? 'checked' : ''}> ${esc(d.name)}</label></li>`).join('')}</ul>
     <h3>History</h3>
     ${hist.length ? `<ul class="plain">${hist.map(s => { const e = s.entries.find(x => x.exId === id); return `<li><span>${esc(niceDate(s.date))}</span><span class="muted">${esc(setsText(e.sets))}${e.off ? ' · off day' : ''}</span></li>`; }).join('')}</ul>` : `<p class="muted">Nothing yet.</p>`}
     ${ex.missing ? '' : (S.custom.some(e => e.id === id) ? `<p><button class="link danger del-custom" data-ex="${esc(id)}">delete this custom exercise</button></p>` : '')}`;
@@ -445,13 +449,13 @@ function viewSettings() {
     <ul class="plain"><li><a href="#exercises">Exercises</a><span class="muted">${allEx().length} ›</span></li></ul>
     <h3>Defaults</h3>
     <form class="defaults">
-      <label>default rep range <input name="repMin" inputmode="numeric" value="${S.settings.repMin}"> – <input name="repMax" inputmode="numeric" value="${S.settings.repMax}"></label>
-      <label>default rest <select name="rest">${restOptions(S.settings.rest ?? 90)}</select></label>
+      <label><span>rep range</span><input name="repMin" aria-label="minimum reps" inputmode="numeric" value="${S.settings.repMin}">–<input name="repMax" aria-label="maximum reps" inputmode="numeric" value="${S.settings.repMax}"></label>
+      <label><span>rest between sets</span><select name="rest">${restOptions(S.settings.rest ?? 90)}</select></label>
       <button class="btn">save</button>
     </form>
     <h3>Data</h3>
-    <p class="muted small">Everything is saved in this browser only. Export a backup now and then, and import it on another device.</p>
-    <p><button class="link export">export backup</button> · <label class="link file">import backup<input type="file" accept="application/json" class="import" hidden></label> · <button class="link danger reset">erase everything</button></p>
+    <p class="muted small inset">Everything is saved in this browser only. Export a backup now and then, and import it on another device.</p>
+    <ul class="plain rows"><li><button class="link export">export backup</button></li><li><label class="link file">import backup<input type="file" accept="application/json" class="import"></label></li><li><button class="link danger reset">erase everything</button></li></ul>
     <h3>How progression works</h3>
     <ol class="how">
       <li>Each exercise has a <b>working weight</b> and a rep range (default ${S.settings.repMin}–${S.settings.repMax}).</li>
@@ -562,9 +566,11 @@ function choose(ev) {
 app.addEventListener('focusin', ev => { if (ev.target.matches('.w, .r')) choose(ev); });
 app.addEventListener('click', choose);
 // red dot on the finish button: first tap stretches it into "discard", a tap anywhere else shrinks it back
+let discardAt = 0; // when the dot was opened
 document.addEventListener('click', ev => {
   const dot = $('.discard-btn'); if (!dot) return;
   const open = dot.contains(ev.target);
+  if (open && !dot.classList.contains('open')) discardAt = Date.now();
   dot.classList.toggle('open', open); dot.setAttribute('aria-expanded', open);
 });
 app.addEventListener('click', ev => {
@@ -617,8 +623,8 @@ app.addEventListener('click', ev => {
   else if (c.contains('start-btn')) { Object.assign(S.draft, { started: true, startedAt: Date.now(), date: todayStr() }); S.ui.adding = false; render(); }
   else if (c.contains('finish-btn')) finish();
   else if (c.contains('discard-btn')) {
-    // ignored while still stretching, so a double tap can't discard
-    if (c.contains('open') && !t.getAnimations({ subtree: true }).length) { S.draft = null; render(); toast('Workout discarded'); }
+    // ignored just after opening, so a double tap can't discard
+    if (c.contains('open') && Date.now() - discardAt > 500) { S.draft = null; render(); toast('Workout discarded'); }
   }
   else if (c.contains('del-sess')) {
     if (confirm('Delete this session? This cannot be undone.')) { S.sessions = S.sessions.filter(s => s.id !== t.dataset.id); render(); }
@@ -729,6 +735,10 @@ function importFile(file) {
   rd.readAsText(file);
 }
 
-window.addEventListener('hashchange', () => { monthShift = 0; render(); scrollTo(0, 0); });
+window.addEventListener('hashchange', ev => {
+  const old = route(new URL(ev.oldURL).hash);
+  if (old !== 'ex') from = old === 'today' ? 'today' : 'exercises';
+  monthShift = 0; render(); scrollTo(0, 0);
+});
 render();
 })();
