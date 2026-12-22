@@ -276,7 +276,7 @@ function viewToday() {
 function search(q) {
   const t = q.toLowerCase().split(/\s+/).filter(Boolean);
   if (!t.length) return [];
-  return allEx().filter(e => { const hay = `${e.name} ${e.muscle} ${e.equip} ${e.aliases || ''}`.toLowerCase(); return t.every(x => hay.includes(x)); });
+  return allEx().filter(e => { const hay = `${e.name} ${e.muscle} ${e.sub || ''} ${e.equip} ${e.aliases || ''}`.toLowerCase(); return t.every(x => hay.includes(x)); });
 }
 function addResults(day) {
   const q = S.ui.addQ || '';
@@ -316,43 +316,53 @@ function calendar() {
     <div class="cal-grid">${[...'MTWTFSS'].map(d => `<i>${d}</i>`).join('')}${cells}</div>
   </section>`;
 }
-// per body part since a date: sets, volume (kg x reps), training load and average strength change across its exercises
+// per body part since a date: sets, volume (kg x reps), training load and average strength change, each split by sub-muscle
 function muscleStats(since) {
-  const out = Object.fromEntries(MUSCLES.map(m => [m, { m, sets: 0, vol: 0, load: 0, gains: [] }]));
+  const row = name => ({ name, sets: 0, vol: 0, load: 0, gains: [] });
+  const list = MUSCLES.map(m => ({ ...row(m), subs: PARTS[m].map(row) }));
   const recent = S.sessions.filter(s => s.date >= since);
   for (const id of new Set(recent.flatMap(s => s.entries.map(e => e.exId)))) {
-    const o = out[exById(id).muscle]; if (!o) continue;
+    const ex = exById(id), part = list.find(x => x.name === ex.muscle); if (!part) continue;
+    const sn = ex.sub || 'other'; // custom exercises made before sub-muscles existed
+    let sub = part.subs.find(x => x.name === sn); if (!sub) part.subs.push(sub = row(sn));
     const points = analyze(id).points, best = Math.max(...points.map(p => p.v));
-    recent.flatMap(s => s.entries).filter(e => e.exId === id).flatMap(e => e.sets).forEach(({ w, r }) => {
-      o.sets++; o.vol += w * r;
-      // load: reps x weight as a share of your best on that exercise, so heavy leg lifts don't drown out curls
-      o.load += r * (best ? w / best : .7); // .7: bodyweight sets have no logged weight
-    });
+    const sets = recent.flatMap(s => s.entries).filter(e => e.exId === id).flatMap(e => e.sets);
     // first session against the better of the last two, so one bad day doesn't read as lost strength
     const v = points.filter(p => !p.off && p.v > 0 && p.date >= since).map(p => p.v);
-    if (v.length > 1) o.gains.push(Math.max(...v.slice(-2)) / v[0] - 1);
+    for (const o of [part, sub]) {
+      sets.forEach(({ w, r }) => {
+        o.sets++; o.vol += w * r;
+        // load: reps x weight as a share of your best on that exercise, so heavy leg lifts don't drown out curls
+        o.load += r * (best ? w / best : .7); // .7: bodyweight sets have no logged weight
+      });
+      if (v.length > 1) o.gains.push(Math.max(...v.slice(-2)) / v[0] - 1);
+    }
   }
-  const list = Object.values(out).sort((x, y) => y.load - x.load), max = list[0].load || 1;
-  list.forEach(x => {
-    x.heat = Math.min(4, Math.floor(x.load / max * 5)); // five steps, 0 = lacking, 4 = trained
-    x.gain = x.gains.length ? Math.round(x.gains.reduce((p, q) => p + q) / x.gains.length * 100) : null;
-  });
-  return list;
+  // body parts are compared with each other, sub-muscles with all other sub-muscles
+  for (const rows of [list, list.flatMap(x => x.subs)]) {
+    const max = Math.max(...rows.map(x => x.load)) || 1;
+    rows.forEach(x => {
+      x.heat = Math.min(4, Math.floor(x.load / max * 5)); // five steps, 0 = lacking, 4 = trained
+      x.gain = x.gains.length ? Math.round(x.gains.reduce((p, q) => p + q) / x.gains.length * 100) : null;
+    });
+  }
+  return list.sort((x, y) => y.load - x.load);
 }
 function viewStats() {
   const since = new Date(); since.setDate(since.getDate() - 27);
   const stats = muscleStats(dateStr(since));
   const colour = i => `style="--heat:var(--h${i})"`;
   const figure = side => `<figure><svg viewBox="8 0 84 202" aria-hidden="true">${Object.entries(hexes[side] = hexes[side] || hexBody(side))
-    .map(([m, d]) => `<path d="${d}" ${m === 'skin' ? 'class="skin"' : colour(stats.find(x => x.m === m).heat)}/>`).join('')}</svg><figcaption>${side}</figcaption></figure>`;
+    .map(([m, d]) => `<path d="${d}" ${m === 'skin' ? 'class="skin"' : colour(stats.find(x => x.name === m).heat)}/>`).join('')}</svg><figcaption>${side}</figcaption></figure>`;
   const gain = g => g === null ? '<span class="muted">–</span>' : g > 0 ? `<span class="t-up">↑ ${g}%</span>` : g < 0 ? `<span class="t-deload">↓ ${-g}%</span>` : '<span class="muted">=</span>';
+  const cells = x => `<span class="name${x.sets ? '' : ' muted'}"><i ${colour(x.heat)}></i>${x.name}</span><span>${x.sets}</span><span>${Math.round(x.vol).toLocaleString('en')}</span><span>${gain(x.gain)}</span>`;
   return `<h2>Stats</h2>${calendar()}
     <h3>Last 4 weeks</h3>
     <section class="body">
       <div class="figures">${figure('front')}${figure('back')}</div>
       <div class="heat-bar"><span>lacking</span>${[0, 1, 2, 3, 4].map(i => `<i ${colour(i)}></i>`).join('')}<span>trained</span></div>
-      <table><thead><tr><th></th><th>sets</th><th>volume</th><th>strength</th></tr></thead>
-        <tbody>${stats.map(x => `<tr${x.sets ? '' : ' class="muted"'}><th><i ${colour(x.heat)}></i>${x.m}</th><td>${x.sets}</td><td>${Math.round(x.vol).toLocaleString('en')} kg</td><td>${gain(x.gain)}</td></tr>`).join('')}</tbody></table>
+      <p class="cols"><span></span><span>sets</span><span>volume</span><span>strength</span></p>
+      ${stats.map(x => `<div class="part"><button class="cols" aria-expanded="false">${cells(x)}</button><div class="drawer"><div>${x.subs.map(y => `<p class="cols">${cells(y)}</p>`).join('')}</div></div></div>`).join('')}
     </section>`;
 }
 
@@ -365,7 +375,7 @@ function viewExercises() {
     <h3>Create custom exercise</h3>
     <form class="custom">
       <input name="name" placeholder="name" required maxlength="60">
-      <select name="muscle">${MUSCLES.map(m => `<option>${m}</option>`).join('')}</select>
+      <select name="part" aria-label="muscle">${MUSCLES.map(m => `<optgroup label="${m}">${PARTS[m].map(s => `<option value="${m}:${s}">${s}</option>`).join('')}</optgroup>`).join('')}</select>
       <select name="equip">${Object.keys(EQUIP_INC).map(m => `<option>${m}</option>`).join('')}</select>
       <button class="btn">add</button>
     </form>`;
@@ -405,7 +415,7 @@ function viewExercise(id) {
   const hist = S.sessions.filter(s => s.entries.some(e => e.exId === id)).sort(byTime).reverse();
   return `<p><a href="#exercises">← exercises</a></p>
     <h2>${esc(ex.name)}</h2>
-    <p class="muted">${esc(ex.muscle)} · ${esc(ex.equip)}${ex.equip === 'dumbbell' ? ' · log weight per dumbbell' : ''}${ex.equip === 'bodyweight' ? ' · log added weight, 0 if none' : ''}</p>
+    <p class="muted">${esc(ex.muscle)}${ex.sub ? ` · ${esc(ex.sub)}` : ''} · ${esc(ex.equip)}${ex.equip === 'dumbbell' ? ' · log weight per dumbbell' : ''}${ex.equip === 'bodyweight' ? ' · log added weight, 0 if none' : ''}</p>
     ${a.rec ? `<p class="big"><span class="tag t-${a.rec.k}">${a.rec.tag}</span> next: <b>${fmt(a.rec.w)} kg × ${esc(a.rec.target)}</b></p><p class="why">${esc(a.rec.why)}</p>` : `<p class="muted">No sessions yet.</p>`}
     ${chart(a.points)}
     <h3>Settings for this exercise</h3>
@@ -613,6 +623,7 @@ app.addEventListener('click', ev => {
     const d = S.days.find(x => x.id === t.dataset.day);
     if (confirm(`Delete "${d.name}"? Logged sessions stay in history.`)) { S.days = S.days.filter(x => x !== d); S.draft = null; openRoutine(null); }
   }
+  else if (t.matches('.part > button')) t.setAttribute('aria-expanded', t.parentNode.classList.toggle('open'));
   else if (c.contains('month')) { monthShift += +t.dataset.d; render(); }
   else if (c.contains('export')) exportData();
   else if (c.contains('reset')) {
@@ -634,7 +645,8 @@ app.addEventListener('submit', ev => {
   const int = k => { const n = parseInt(fd.get(k), 10); return isNaN(n) ? undefined : n; };
   if (c.contains('custom')) {
     const name = String(fd.get('name')).trim(); if (!name) return;
-    const e = { id: 'c-' + uid(), name, muscle: fd.get('muscle'), equip: fd.get('equip'), aliases: '' };
+    const [muscle, sub] = fd.get('part').split(':');
+    const e = { id: 'c-' + uid(), name, muscle, sub, equip: fd.get('equip'), aliases: '' };
     S.custom.push(e); save(); location.hash = '#ex/' + encodeURIComponent(e.id); toast('Exercise created');
   }
   else if (c.contains('prefs')) {

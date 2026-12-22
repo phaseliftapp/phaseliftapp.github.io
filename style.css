@@ -247,14 +247,32 @@ ul.plain li a { color: var(--fg); }
 .figures figcaption { font-size: 12px; color: var(--muted); margin-top: 6px; }
 .body { --h0: #3b82f6; --h1: #22b8cf; --h2: #facc15; --h3: #fb923c; --h4: #ef4444; }
 .figures path { fill: var(--heat); }
-.body th i, .heat-bar i { background: var(--heat); }
 .figures .skin { fill: var(--fill); }
-.body table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
-.body th { text-align: left; font-weight: 500; text-transform: capitalize; }
-.body td, .body thead th { text-align: right; white-space: nowrap; }
-.body thead th { font-size: 12px; font-weight: 400; color: var(--muted); text-transform: none; }
-.body tbody tr > * { padding: 9px 0; border-top: .5px solid var(--line); }
-.body th i { display: inline-block; width: 11px; height: 12px; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); margin-right: 10px; vertical-align: -1px; }
+/* one row per body part; a tap slides out the sub-muscles that add up to it */
+.cols {
+  display: grid; grid-template-columns: minmax(0, 1fr) 28px 62px 52px; column-gap: 6px; align-items: center;
+  width: 100%; min-height: 42px; margin: 0; padding: 0; border: 0; background: none;
+  text-align: right; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+@media (max-width: 350px) { .cols { grid-template-columns: minmax(0, 1fr) 20px 54px 50px; column-gap: 5px; } }
+.body > .cols { min-height: 24px; font-size: 12px; color: var(--muted); }
+.part { border-top: .5px solid var(--line); }
+.part > button { cursor: pointer; }
+.cols .name { display: flex; align-items: center; gap: 9px; text-align: left; font-weight: 500; text-transform: capitalize; }
+.name i { flex: none; width: 11px; height: 12px; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+.name i, .heat-bar i { background: var(--heat); }
+.part > button .name::after {
+  content: ""; flex: none; width: 6px; height: 6px; margin-left: -1px; border: solid var(--faint); border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg); transition: transform .3s cubic-bezier(.32, .72, 0, 1);
+}
+.part.open > button .name::after { transform: translateY(-2px) rotate(45deg); }
+.drawer { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .3s cubic-bezier(.32, .72, 0, 1), visibility .3s; }
+.part.open .drawer { grid-template-rows: 1fr; visibility: visible; }
+.drawer > div { overflow: hidden; }
+.drawer .cols { min-height: 34px; font-size: 14px; color: var(--muted); }
+.drawer .cols:last-child { margin-bottom: 8px; }
+.drawer .name { padding-left: 12px; font-weight: 400; }
+@media (prefers-reduced-motion: reduce) { .drawer, .part > button .name::after { transition: none; } }
 
 /* exercise page */
 .big { font-size: 20px; margin-top: 8px; }
