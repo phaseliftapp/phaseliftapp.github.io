@@ -297,7 +297,6 @@ function viewHistory() {
 }
 
 /* ---------- stats ---------- */
-const hexes = {}; // tiled body figures, built on first use
 let monthShift = 0; // 0 = this month, -1 = last month
 function calendar() {
   const now = new Date(), y = now.getFullYear(), m = now.getMonth() + monthShift;
@@ -352,8 +351,13 @@ function viewStats() {
   const since = new Date(); since.setDate(since.getDate() - 27);
   const stats = muscleStats(dateStr(since));
   const colour = i => `style="--heat:var(--h${i})"`;
-  const figure = side => `<figure><svg viewBox="8 0 84 202" aria-hidden="true">${Object.entries(hexes[side] = hexes[side] || hexBody(side))
-    .map(([m, d]) => `<path d="${d}" ${m === 'skin' ? 'class="skin"' : colour(stats.find(x => x.name === m).heat)}/>`).join('')}</svg><figcaption>${side}</figcaption></figure>`;
+  const figure = side => {
+    const half = `<path class="skin" d="${BODY_SHAPE}"/>${Object.entries(BODY[side]).map(([m, d]) => `<path d="${d}" ${colour(stats.find(x => x.name === m).heat)}/>`).join('')}`;
+    // hexagon lines in the card colour cut the muscles into tiles
+    return `<figure><svg viewBox="8 2 184 394" aria-hidden="true">
+      <pattern id="hex-${side}" width="6.928" height="12" patternUnits="userSpaceOnUse" patternTransform="translate(100)"><path d="M0 2 L3.464 0 L6.928 2 V6 L3.464 8 L0 6 Z M3.464 8 V12"/></pattern>
+      <g>${half}</g><g transform="matrix(-1 0 0 1 200 0)">${half}</g><rect width="200" height="400" fill="url(#hex-${side})"/></svg><figcaption>${side}</figcaption></figure>`;
+  };
   const gain = g => g === null ? '<span class="muted">–</span>' : g > 0 ? `<span class="t-up">↑ ${g}%</span>` : g < 0 ? `<span class="t-deload">↓ ${-g}%</span>` : '<span class="muted">=</span>';
   const cells = x => `<span class="name${x.sets ? '' : ' muted'}"><i ${colour(x.heat)}></i>${x.name}</span><span>${x.sets}</span><span>${Math.round(x.vol).toLocaleString('en')}</span><span>${gain(x.gain)}</span>`;
   return `<h2>Stats</h2>${calendar()}
