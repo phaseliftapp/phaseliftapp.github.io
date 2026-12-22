@@ -32,7 +32,7 @@ The trend chart uses estimated 1-rep max (Epley), so different weight × rep com
 - History, strength trend chart per exercise, JSON export / import
 - Light and dark mode (follows your device, or pick one in settings), works at phone width
 - Installs as an app from the browser (**Add to Home Screen**) and opens without a connection
-- Optional Google sign-in from the header; online backup is not built yet
+- Optional Google sign-in from the header: backs up after each change, restores on a new or cleared device and keeps devices in step; a dot on the icon means something is not backed up yet
 
 ## Run it
 
@@ -44,16 +44,19 @@ python3 -m http.server 8765
 
 Then open http://localhost:8765. It can also be hosted as-is on GitHub Pages.
 
-Data is stored in the browser's `localStorage`, so it stays on the device you log from. Use **export backup** in settings to move it or keep a copy.
+Data is stored in the browser's `localStorage`, so logging works offline. When you are signed in it is also backed up to Firestore, one document per person (`users/<uid>`, up to 1 MB, roughly 1,400 workouts). Devices are merged item by item, so workouts logged in two places are both kept. A workout in progress is backed up once you finish it. **export backup** in settings saves a copy as a file.
+
+`firestore.rules` holds the access rules; paste it into Firebase console → Firestore → Rules after changing it.
 
 ## Files
 
 - `index.html`: page shell
 - `style.css`: styles
-- `exercises.js`: exercise library, default weight steps, default workout days
+- `exercises.js`: exercise library, default weight steps
 - `body.js`: body figure for the stats heat map
 - `app.js`: progression engine, views and storage
-- `account.js`, `firebase-config.js`: Google sign-in
+- `account.js`, `firebase-config.js`: Google sign-in and online backup
+- `sync.js`: merges a device with its backup
 - `manifest.webmanifest`, `sw.js`, `icon-*.png`: installable app and offline loading
 
 When a file changes, raise its `?v=` number where it is loaded; the offline copy is replaced by that number.

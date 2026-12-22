@@ -111,9 +111,3 @@ const PARTS = {
   core: ['upper abs', 'lower abs'],
 };
 const MUSCLES = Object.keys(PARTS);
-
-const DEFAULT_DAYS = [
-  { id: 'd-chest-biceps', name: 'Chest + Biceps', exercises: [] },
-  { id: 'd-shoulders-back', name: 'Shoulders + Back', exercises: [] },
-  { id: 'd-legs', name: 'Legs', exercises: [] },
-];

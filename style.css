@@ -77,6 +77,8 @@ header { display: flex; align-items: center; justify-content: space-between; mar
   --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='12' cy='8' r='4.5'/%3E%3Cpath d='M3.5 21c1-4.500 4.500-6 8.500-6s7.500 1.500 8.500 6'/%3E%3C/svg%3E");
   -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat;
 }
+/* dot: something is not backed up yet */
+#account-btn.pending i::after { content: ""; position: absolute; right: -2px; top: -2px; width: 11px; height: 11px; border: 2px solid var(--bg); border-radius: 50%; background: var(--down); }
 #account-btn::after { content: ""; position: absolute; inset: -6px; }
 #account-btn:active { opacity: .6; }
 

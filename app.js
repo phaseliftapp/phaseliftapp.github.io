@@ -24,15 +24,16 @@ const e1rm = (w, r) => r > 0 ? w * (1 + r / 30) : 0; // Epley estimate
 /* ---------- state ---------- */
 function fresh() {
   return {
-    v: 2,
+    v: 3,
     settings: { repMin: 7, repMax: 10, rest: 90 },
     custom: [],          // user-created exercises
     prefs: {},           // per-exercise overrides {repMin, repMax, inc, rest}
-    days: JSON.parse(JSON.stringify(DEFAULT_DAYS)),
+    days: [],            // routines {id, name, exercises, sets}
     sessions: [],        // {id, date, createdAt, ms (workout length), dayId, dayName, entries:[{exId, sets:[{w,r}], off}]}
     overrides: [],       // manual "next weight" settings {id, exId, date, createdAt, w}
     draft: null,
     ui: { day: null },
+    sync: null,          // last online backup {uid, at, items}, see account.js
   };
 }
 function load() {
@@ -42,10 +43,17 @@ function load() {
   } catch (e) { /* storage blocked or corrupt */ }
   return fresh();
 }
-// v1 shipped preset exercises in each routine; v2 starts routines empty.
-// Clear a routine only if it still holds the untouched v1 preset.
+// v1 shipped preset exercises in each routine, v2 three empty routines, v3 starts with none.
+// Only untouched presets are removed.
 function migrate(d) {
-  if ((d.v || 1) >= 2) return;
+  if ((d.v || 1) < 2) dropPresetExercises(d);
+  if (d.v >= 3) return;
+  const V2 = { 'd-chest-biceps': 'Chest + Biceps', 'd-shoulders-back': 'Shoulders + Back', 'd-legs': 'Legs' };
+  const live = d.draft && d.draft.started && d.draft.dayId;
+  d.days = (d.days || []).filter(x => x.exercises.length || V2[x.id] !== x.name || x.id === live);
+  d.v = 3;
+}
+function dropPresetExercises(d) {
   const V1 = {
     'd-chest-biceps': 'barbell-bench-press,incline-dumbbell-press,cable-fly,barbell-curl,hammer-curl,incline-dumbbell-curl',
     'd-shoulders-back': 'seated-dumbbell-press,lateral-raise,rear-delt-fly,lat-pulldown,barbell-row,seated-cable-row',
@@ -53,13 +61,26 @@ function migrate(d) {
   };
   (d.days || []).forEach(x => { if (V1[x.id] === x.exercises.join()) x.exercises = []; });
   if (d.draft && !Object.values(d.draft.entries || {}).some(e => e.sets.some(s => s.done))) d.draft = null;
-  d.v = 2;
 }
 let S = load();
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  try { localStorage.setItem(KEY, JSON.stringify(S)); dispatchEvent(new Event('saved')); }
   catch (e) { toast('Could not save — browser storage is blocked'); }
 }
+
+// used by account.js to back up and restore
+window.store = {
+  get: () => S,
+  reset() { S = fresh(); render(); },
+  apply(data, sync) { // data: merged with other devices, or null if nothing changed here
+    S.sync = sync;
+    if (!data) return save();
+    const live = S.draft && S.draft.started && S.days.find(d => d.id === S.draft.dayId);
+    if (live && !data.days.some(d => d.id === live.id)) data.days.push(live); // deleted elsewhere during a workout
+    Object.assign(S, data, { settings: { ...fresh().settings, ...data.settings } });
+    if (document.activeElement.matches('input')) save(); else render(); // don't close the keyboard
+  },
+};
 
 const allEx = () => LIBRARY.concat(S.custom);
 function exById(id) {
@@ -247,7 +268,7 @@ const restOptions = sel => Array.from({ length: 21 }, (_, i) => i * 15).map(s =>
 
 function viewToday() {
   const day = currentDay();
-  if (!day) return `<p class="muted">No routines yet.</p><div class="finish"><button class="btn new-day">create routine</button></div>`;
+  if (!day) return `<h2>Create your first routine</h2><p class="muted">Name it, for example Push or Legs, then add its exercises. Used PhaseLift before? Sign in at the top right to get your workouts back.</p><div class="finish"><button class="btn new-day">create routine</button></div>`;
   const d = getDraft(day);
   const list = exerciseList(day), edit = day === S.ui.form; // form: unsaved copy of the routine being created or edited
   const editBar = edit ? `<div class="edit-bar"><button class="link cancel-day">cancel</button>${!d.started && S.days.some(x => x.id === day.id) ? `<button class="link danger del-day" data-day="${day.id}">delete</button>` : ''}<button class="btn save-day">save</button></div>` : '';
@@ -453,7 +474,7 @@ function viewExercise(id) {
     </form>
     <p class="muted small">Using ${c.repMin}–${c.repMax} reps, +${fmt(c.inc)} kg steps. Blank fields use the defaults.</p>
     <h3>In these routines</h3>
-    <ul class="plain">${S.days.map(d => `<li><label class="check"><input type="checkbox" class="on-day" data-day="${d.id}" data-ex="${esc(id)}" ${d.exercises.includes(id) ? 'checked' : ''}> ${esc(d.name)}</label></li>`).join('')}</ul>
+    <ul class="plain">${!S.days.length ? '<li class="muted">No routines yet</li>' : S.days.map(d => `<li><label class="check"><input type="checkbox" class="on-day" data-day="${d.id}" data-ex="${esc(id)}" ${d.exercises.includes(id) ? 'checked' : ''}> ${esc(d.name)}</label></li>`).join('')}</ul>
     <h3>History</h3>
     ${hist.length ? `<ul class="plain">${hist.map(s => { const e = s.entries.find(x => x.exId === id); return `<li><span>${esc(niceDate(s.date))}</span><span class="muted">${esc(setsText(e.sets))}${e.off ? ' · off day' : ''}</span></li>`; }).join('')}</ul>` : `<p class="muted">Nothing yet.</p>`}
     ${ex.missing ? '' : (S.custom.some(e => e.id === id) ? `<p><button class="link danger del-custom" data-ex="${esc(id)}">delete this custom exercise</button></p>` : '')}`;
@@ -470,7 +491,7 @@ function viewSettings() {
       <button class="btn">save</button>
     </form>
     <h3>Data</h3>
-    <p class="muted small">Everything is saved in this browser only. Export a backup now and then, and import it on another device.</p>
+    <p class="muted small">Workouts are saved on this device, and backed up online after each change when you are signed in. A workout in progress is backed up once you finish it.</p>
     <ul class="plain rows"><li><button class="link export">export backup</button></li><li><label class="link file">import backup<input type="file" accept="application/json" class="import"></label></li><li><button class="link danger reset">erase everything</button></li></ul>
     <h3>How progression works</h3>
     <ol class="how">
@@ -655,7 +676,7 @@ app.addEventListener('click', ev => {
   else if (c.contains('month')) { monthShift += +t.dataset.d; render(); }
   else if (c.contains('export')) exportData();
   else if (c.contains('reset')) {
-    if (confirm('Erase all workouts, settings and custom exercises? Export a backup first if unsure.')) { S = fresh(); render(); toast('Erased'); }
+    if (confirm(`Erase all workouts, settings and custom exercises${S.sync ? ', here and in your online backup' : ''}? Export a backup first if unsure.`)) { S = Object.assign(fresh(), { sync: S.sync }); render(); toast('Erased'); }
   }
   else if (c.contains('del-custom')) {
     const id = t.dataset.ex;
@@ -733,7 +754,7 @@ function saveSession(entries) {
 }
 
 function exportData() {
-  const data = Object.assign({}, S, { ui: undefined });
+  const data = Object.assign({}, S, { ui: undefined, sync: undefined });
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = `phaselift-${todayStr()}.json`;
@@ -746,8 +767,8 @@ function importFile(file) {
     try {
       const d = JSON.parse(rd.result);
       if (!d || !Array.isArray(d.sessions) || !Array.isArray(d.days)) throw new Error('bad file');
-      if (!confirm(`Replace current data with this backup (${d.sessions.length} sessions)?`)) return;
-      S = Object.assign(fresh(), d, { ui: fresh().ui }); render(); toast('Backup imported');
+      if (!confirm(`Replace current data${S.sync ? ', here and online,' : ''} with this backup (${d.sessions.length} sessions)?`)) return;
+      migrate(d); S = Object.assign(fresh(), d, { ui: fresh().ui, sync: S.sync }); render(); toast('Backup imported');
     } catch (e) { toast('That file is not a PhaseLift backup'); }
   };
   rd.readAsText(file);
