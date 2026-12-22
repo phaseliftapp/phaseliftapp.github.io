@@ -220,11 +220,23 @@ function nav() {
   document.querySelectorAll('header nav a').forEach(a => a.classList.toggle('on', a.dataset.r === r));
 }
 
+// round body-part icon: the stats figure cropped around that part, with the part lit up
+const ICON_BOX = { biceps: '106 70 100 100', triceps: '106 70 100 100', core: '30 92 140 140', back: '30 62 140 140', legs: '26 176 148 148' };
+function icon(m) {
+  const d = (m === 'back' ? BODY.back : { ...BODY.back, ...BODY.front })[m] || '';
+  const half = `<path opacity=".3" d="${BODY_SHAPE}"/><path d="${d}"/>`;
+  return `<span class="icon" data-m="${esc(m)}"><svg viewBox="${ICON_BOX[m] || '22 6 156 156'}" aria-hidden="true">${half}<g transform="matrix(-1 0 0 1 200 0)">${half}</g></svg></span>`;
+}
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const doneSets = en => en.sets.filter(s => s.done).length;
+const setCount = en => (doneSets(en) ? `${doneSets(en)} of ` : '') + plural(en.sets.length, 'set');
+
 // top of Today: name field while creating or editing, title during a workout, otherwise the picker
 function routineBar(day, live) {
   if (live) return `<div class="routine"><h2>${esc(day.name)}</h2>${S.draft.startedAt ? `<span class="timer" role="timer" aria-label="workout time">${clock(Date.now() - S.draft.startedAt)}</span>` : ''}</div>`;
   if (day === S.ui.form) return `<div class="routine"><input class="day-name" value="${esc(day.name)}" placeholder="routine name" aria-label="routine name" maxlength="40"></div>`;
-  return `<div class="routine"><select class="pick-day" aria-label="routine">${S.days.map(x => `<option value="${x.id}" ${x === day ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button class="link edit-day">edit</button><button class="link new-day">+ new</button></div>`;
+  return `<div class="routine"><select class="pick-day" aria-label="routine">${S.days.map(x => `<option value="${x.id}" ${x === day ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
+    <div class="meta"><span>Routine · ${plural(day.exercises.length, 'exercise')}</span><button class="link edit-day">edit</button><button class="link new-day">+ new</button></div>`;
 }
 // adding or removing a set while editing changes the routine's set count
 function planSets(day, exId) { if (day === S.ui.form) (day.sets = day.sets || {})[exId] = S.draft.entries[exId].sets.length; }
@@ -251,29 +263,32 @@ function viewToday() {
       <button class="link edit-day">edit</button>
     </div>`;
   if (!list.length) h += `<p class="muted">No exercises in this routine yet. Add the ones you want below.</p>`;
+  h += `<div class="plan${edit ? ' editing' : ''}">`;
   list.forEach((exId, idx) => {
     const ex = exById(exId), a = analyze(exId), en = getEntry(d, exId);
     const rec = a.rec;
-    h += `<section class="ex${S.ui.open === exId ? ' open' : ''}" data-ex="${esc(exId)}">
+    h += `<section class="ex${S.ui.open === exId ? ' open' : ''}" data-ex="${esc(exId)}" data-m="${esc(ex.muscle)}" style="--p:${doneSets(en) / en.sets.length}">
+      ${icon(ex.muscle)}
       <div class="ex-head">
         <a class="ex-name" href="#ex/${encodeURIComponent(exId)}">${esc(ex.name)}</a>
+        <span class="sub">${esc(ex.muscle)} · <span class="count">${setCount(en)}</span></span>
         ${rec ? `<span class="target"><span class="tag t-${rec.k}">${rec.tag}</span> ${fmt(rec.w)} kg × ${esc(rec.target)}</span>` : ''}
       </div>
       ${edit ? `<p class="tools"><button class="link mv" data-d="-1" ${idx === 0 ? 'disabled' : ''}>↑ up</button><button class="link mv" data-d="1" ${idx === list.length - 1 ? 'disabled' : ''}>↓ down</button><button class="link rm">remove</button></p>` : ''}
-      <div class="sets">${en.sets.map((s, i) => `
-        <div class="set${s.done ? ' done' : ''}"><div class="row"><span class="n">${i + 1}</span><input class="w" data-i="${i}" inputmode="decimal" value="${esc(s.w)}" aria-label="weight set ${i + 1}"><span class="u">kg ×</span><input class="r" data-i="${i}" inputmode="numeric" value="${esc(s.r)}" placeholder="${rec && rec.k === 'hold' ? '' : a.cfg.repMin}" aria-label="reps set ${i + 1}"><span class="u">reps</span><button class="done-set" data-i="${i}" aria-pressed="${!!s.done}" aria-label="mark set ${i + 1} done" ${d.started && !edit ? '' : 'disabled'}>✓</button>${en.sets.length > 1 ? `<button class="link del-set" data-i="${i}" aria-label="remove set">×</button>` : ''}</div>${prevSets(exId, i)}</div>`).join('')}
+      <div class="sets"><p class="row units" aria-hidden="true"><span></span><span>kg</span><span></span><span>reps</span></p>${en.sets.map((s, i) => `
+        <div class="set${s.done ? ' done' : ''}"><div class="row"><span class="n">${i + 1}</span><input class="w" data-i="${i}" inputmode="decimal" value="${esc(s.w)}" aria-label="weight set ${i + 1}"><span class="u">×</span><input class="r" data-i="${i}" inputmode="numeric" value="${esc(s.r)}" placeholder="${rec && rec.k === 'hold' ? '' : a.cfg.repMin}" aria-label="reps set ${i + 1}"><button class="done-set" data-i="${i}" aria-pressed="${!!s.done}" aria-label="mark set ${i + 1} done" ${d.started && !edit ? '' : 'disabled'}>✓</button>${en.sets.length > 1 ? `<button class="link del-set" data-i="${i}" aria-label="remove set">×</button>` : ''}</div>${prevSets(exId, i)}</div>`).join('')}
       </div>
       <div class="ex-foot"><button class="link add-set">+ set</button><label class="rest-pick">rest <select class="rest-time">${restOptions(a.cfg.rest)}</select></label><label class="check"><input type="checkbox" class="ex-off" ${en.off ? 'checked' : ''}> off day</label></div>
       <p class="hint">${esc(hintFor(exId))}</p>
     </section>`;
   });
   h += `<div class="add">
-      <button class="link toggle-add">+ add exercise</button>
+      <button class="link toggle-add">add exercise</button>
       <div class="add-box" ${S.ui.adding || !list.length ? '' : 'hidden'}>
         <input class="search add-q" placeholder="search, e.g. curl, rdl, lateral" value="${esc(S.ui.addQ || '')}">
         <div class="add-results">${addResults(day)}</div>
       </div>
-    </div>`;
+    </div></div>`;
   return h;
 }
 
@@ -296,7 +311,7 @@ function viewHistory() {
   return `<h2>History</h2>` + ss.map(s => `
     <section class="sess">
       <div class="ex-head"><div><b>${esc(niceDate(s.date))}</b><p class="muted">${[s.dayName && esc(s.dayName), s.ms && duration(s.ms)].filter(Boolean).join(' · ')}</p></div><button class="link del-sess" data-id="${s.id}">delete</button></div>
-      <ul class="plain">${s.entries.map(e => `<li><span>${esc(exById(e.exId).name)}</span><span class="muted">${esc(setsText(e.sets))}${e.off ? ' · off day' : ''}</span></li>`).join('')}</ul>
+      <ul class="plain">${s.entries.map(e => `<li><span class="part-name" data-m="${esc(exById(e.exId).muscle)}">${esc(exById(e.exId).name)}</span><span class="muted">${esc(setsText(e.sets))}${e.off ? ' · off day' : ''}</span></li>`).join('')}</ul>
     </section>`).join('');
 }
 
@@ -394,7 +409,7 @@ function exList(q) {
   return MUSCLES.concat('?').map(m => {
     const xs = list.filter(e => (MUSCLES.includes(e.muscle) ? e.muscle : '?') === m);
     if (!xs.length) return '';
-    return `<h3>${m === '?' ? 'other' : m}</h3><ul class="plain">${xs.map(e => {
+    return `<h3 class="titled">${m === '?' ? 'other' : icon(m) + m}</h3><ul class="plain">${xs.map(e => {
       const a = analyze(e.id);
       return `<li><a href="#ex/${encodeURIComponent(e.id)}">${esc(e.name)}</a><span class="muted">${a.rec ? `next ${fmt(a.rec.w)} kg` : esc(e.equip)}</span></li>`;
     }).join('')}</ul>`;
@@ -422,7 +437,7 @@ function viewExercise(id) {
   const ex = exById(id), a = analyze(id), c = a.cfg, p = S.prefs[id] || {};
   const hist = S.sessions.filter(s => s.entries.some(e => e.exId === id)).sort(byTime).reverse();
   return `<p><a class="back" href="#${from}">← ${from === 'today' ? 'workout' : from}</a></p>
-    <h2>${esc(ex.name)}</h2>
+    <div class="titled">${icon(ex.muscle)}<h2>${esc(ex.name)}</h2></div>
     <p class="muted">${esc(ex.muscle)}${ex.sub ? ` · ${esc(ex.sub)}` : ''} · ${esc(ex.equip)}${ex.equip === 'dumbbell' ? ' · log weight per dumbbell' : ''}${ex.equip === 'bodyweight' ? ' · log added weight, 0 if none' : ''}</p>
     ${a.rec ? `<p class="big"><span class="tag t-${a.rec.k}">${a.rec.tag}</span> next: <b>${fmt(a.rec.w)} kg × ${esc(a.rec.target)}</b></p><p class="why">${esc(a.rec.why)}</p>` : `<p class="muted">No sessions yet.</p>`}
     ${chart(a.points)}
@@ -436,7 +451,7 @@ function viewExercise(id) {
       <label><span>set next weight yourself</span><input name="w" inputmode="decimal" placeholder="${a.rec ? fmt(a.rec.w) : 'kg'}"> kg</label>
       <button class="btn">set</button>
     </form>
-    <p class="muted small inset">Using ${c.repMin}–${c.repMax} reps, +${fmt(c.inc)} kg steps. Blank fields use the defaults.</p>
+    <p class="muted small">Using ${c.repMin}–${c.repMax} reps, +${fmt(c.inc)} kg steps. Blank fields use the defaults.</p>
     <h3>In these routines</h3>
     <ul class="plain">${S.days.map(d => `<li><label class="check"><input type="checkbox" class="on-day" data-day="${d.id}" data-ex="${esc(id)}" ${d.exercises.includes(id) ? 'checked' : ''}> ${esc(d.name)}</label></li>`).join('')}</ul>
     <h3>History</h3>
@@ -454,7 +469,7 @@ function viewSettings() {
       <button class="btn">save</button>
     </form>
     <h3>Data</h3>
-    <p class="muted small inset">Everything is saved in this browser only. Export a backup now and then, and import it on another device.</p>
+    <p class="muted small">Everything is saved in this browser only. Export a backup now and then, and import it on another device.</p>
     <ul class="plain rows"><li><button class="link export">export backup</button></li><li><label class="link file">import backup<input type="file" accept="application/json" class="import"></label></li><li><button class="link danger reset">erase everything</button></li></ul>
     <h3>How progression works</h3>
     <ol class="how">
@@ -605,6 +620,7 @@ app.addEventListener('click', ev => {
     save(); tick();
     // toggle in place (no re-render) so only this row animates
     t.closest('.set').classList.toggle('done', s.done); t.setAttribute('aria-pressed', s.done);
+    sec.style.setProperty('--p', doneSets(en) / en.sets.length); $('.count', sec).textContent = setCount(en);
   }
   else if (c.contains('del-set')) { const en = S.draft.entries[exId]; en.sets.splice(+t.dataset.i, 1); en.touched = true; planSets(day, exId); render(); }
   else if (c.contains('mv')) {
