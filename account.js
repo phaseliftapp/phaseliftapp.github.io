@@ -14,8 +14,10 @@ const ERRORS = {
 let sdk, auth;
 
 function show(user) {
-  button.textContent = user ? (user.displayName || user.email)[0] : '';
-  button.setAttribute('aria-label', user ? `Account: ${user.email}` : 'Sign in');
+  const name = user ? (user.displayName || user.email).split(/[ @]/)[0] : ''; // first name, or the start of the email
+  button.querySelector('span').textContent = name;
+  button.querySelector('i').textContent = name.slice(0, 1);
+  button.setAttribute('aria-label', user ? `${name}, account` : 'Sign in');
   dialog.querySelector('h3').textContent = user ? user.displayName || 'Signed in' : 'Sign in to PhaseLift';
   say(`${user ? `${user.email}. ` : ''}Online backup is not ready yet, so workouts are still saved only on this device.`);
   $('#google').hidden = !!user;
