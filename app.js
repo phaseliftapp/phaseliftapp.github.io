@@ -314,6 +314,7 @@ function viewRoutine() {
   if (!day) return viewHome();
   const d = getDraft(day);
   const list = exerciseList(day), edit = day === S.ui.form; // form: unsaved copy of the routine being created or edited
+  const open = edit || d.started; // otherwise the routine is only shown
   const editBar = edit ? `<div class="edit-bar"><button class="link cancel-day">cancel</button>${!d.started && S.days.some(x => x.id === day.id) ? `<button class="link danger del-day" data-day="${day.id}">delete</button>` : ''}<button class="btn save-day">save</button></div>` : '';
   const actions = edit ? ''
     : d.started ? '<button class="btn finish-btn">finish workout</button><button class="discard-btn" aria-label="discard workout" aria-expanded="false"><span>discard</span></button>'
@@ -326,8 +327,10 @@ function viewRoutine() {
       <label class="check"><input type="checkbox" class="sess-off" ${d.off ? 'checked' : ''}> off day</label>
       <button class="link edit-day">edit</button>
     </div>`;
-  if (!list.length) h += `<p class="muted">No exercises in this routine yet. Add the ones you want below.</p>`;
-  h += `<div class="plan${edit ? ' editing' : ''}">`;
+  if (!list.length) h += `<p class="muted">No exercises in this routine yet. ${open ? 'Add the ones you want below.' : 'Tap edit to add some.'}</p>`;
+  else if (!open) h += '<div class="plan view">';
+  if (open) h += `<div class="plan${edit ? ' editing' : ''}">`;
+  const lock = open ? '' : ' readonly tabindex="-1"';
   list.forEach((exId, idx) => {
     const ex = exById(exId), a = analyze(exId), en = getEntry(d, exId, day);
     const rec = a.rec;
@@ -340,12 +343,13 @@ function viewRoutine() {
       </div>
       ${edit ? `<p class="tools"><button class="link mv" data-d="-1" ${idx === 0 ? 'disabled' : ''}>↑ up</button><button class="link mv" data-d="1" ${idx === list.length - 1 ? 'disabled' : ''}>↓ down</button><button class="link rm">remove</button></p>` : ''}
       <div class="sets"><p class="row units" aria-hidden="true"><span></span><span>kg</span><span></span><span>reps</span></p>${en.sets.map((s, i) => `
-        <div class="set${s.done ? ' done' : ''}"><div class="row"><span class="n">${i + 1}</span><input class="w" data-i="${i}" inputmode="decimal" value="${esc(s.w)}" aria-label="weight set ${i + 1}"><span class="u">×</span><input class="r" data-i="${i}" inputmode="numeric" value="${esc(s.r)}" placeholder="${rec && rec.k === 'hold' ? '' : a.cfg.repMin}" aria-label="reps set ${i + 1}"><button class="done-set" data-i="${i}" aria-pressed="${!!s.done}" aria-label="mark set ${i + 1} done" ${d.started && !edit ? '' : 'disabled'}>✓</button>${en.sets.length > 1 ? `<button class="link del-set" data-i="${i}" aria-label="remove set">×</button>` : ''}</div>${prevSets(exId, i)}</div>`).join('')}
+        <div class="set${s.done ? ' done' : ''}"><div class="row"><span class="n">${i + 1}</span><input class="w" data-i="${i}" inputmode="decimal" value="${esc(s.w)}"${lock} aria-label="weight set ${i + 1}"><span class="u">×</span><input class="r" data-i="${i}" inputmode="numeric" value="${esc(s.r)}" placeholder="${rec && rec.k === 'hold' ? '' : a.cfg.repMin}"${lock} aria-label="reps set ${i + 1}"><button class="done-set" data-i="${i}" aria-pressed="${!!s.done}" aria-label="mark set ${i + 1} done" ${d.started && !edit ? '' : 'disabled'}>✓</button>${open && en.sets.length > 1 ? `<button class="link del-set" data-i="${i}" aria-label="remove set">×</button>` : ''}</div>${prevSets(exId, i)}</div>`).join('')}
       </div>
-      <div class="ex-foot"><button class="link add-set">+ set</button><label class="rest-pick">rest <select class="rest-time">${restOptions(a.cfg.rest)}</select></label><label class="check"><input type="checkbox" class="ex-off" ${en.off ? 'checked' : ''}> off day</label></div>
-      <p class="hint">${esc(hintFor(exId))}</p>
+      ${open ? `<div class="ex-foot"><button class="link add-set">+ set</button><label class="rest-pick">rest <select class="rest-time">${restOptions(a.cfg.rest)}</select></label><label class="check"><input type="checkbox" class="ex-off" ${en.off ? 'checked' : ''}> off day</label></div>
+      <p class="hint">${esc(hintFor(exId))}</p>` : ''}
     </section>`;
   });
+  if (!open) return h + (list.length ? '</div>' : '');
   h += `<div class="add">
       <button class="link toggle-add">add exercise</button>
       <div class="add-box" ${S.ui.adding || !list.length ? '' : 'hidden'}>

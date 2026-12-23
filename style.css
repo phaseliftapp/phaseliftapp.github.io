@@ -233,6 +233,10 @@ h3 .icon { width: 30px; height: 30px; }
 .units { margin: 0; color: var(--muted); font-size: 12px; text-align: right; }
 .units span { padding-right: 10px; }
 .set .w, .set .r { width: 100%; min-width: 0; padding: 8px 10px; text-align: right; }
+/* a routine that is only being looked at: plain numbers, taps go to the row */
+.view .w, .view .r { background: none; pointer-events: none; }
+.view .ex:last-child { padding-bottom: 0; }
+.view .ex:last-child::before { display: none; }
 .set .del-set { color: var(--muted); padding: 8px 2px; position: relative; font-size: 20px; line-height: 1; }
 .set .done-set {
   width: 40px; height: 40px; padding: 0; line-height: 1; font-size: 18px; font-weight: 600;
