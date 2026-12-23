@@ -285,7 +285,7 @@ function viewHome() {
   const log = S.sessions.slice().sort(byTime).reverse(), trained = new Set(log.map(s => s.date)), now = new Date();
   const week = [...'MTWTFSS'].map((l, i) => {
     const d = dateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7 + i)), on = trained.has(d);
-    return `<span class="${on ? 'on' : ''}${d === todayStr() ? ' today' : ''}"${on ? ` aria-label="${l}, trained"` : ''}>${l}</span>`;
+    return `<div><i>${l}</i><span class="${on ? 'on' : ''}${d === todayStr() ? ' today' : ''}"${on ? ` role="img" aria-label="${+d.slice(8)}, trained"` : ''}>${on ? '' : +d.slice(8)}</span></div>`;
   }).join('');
   // the split loops in your order: the routine after the last one you did is next, then the rest follow
   const done = log.find(s => S.days.some(d => d.id === s.dayId)), at = done ? S.days.findIndex(d => d.id === done.dayId) + 1 : 0;

@@ -20,7 +20,7 @@
   --tint: #0a0a0a;                    /* buttons, links, selection */
   --on-tint: #ffffff;
   --accent: #d92d20;                  /* red: destructive, misses */
-  --up: #15803d;
+  --up: #3a7a4f;
   --down: #b45309;
   --note: #e8e8e8;
 }
@@ -38,7 +38,7 @@
   --tint: #ffffff;
   --on-tint: #0a0a0a;
   --accent: #ff5a50;
-  --up: #4ade80;
+  --up: #83bd94;
   --down: #fbbf24;
   --note: #262626;
 }
@@ -147,10 +147,18 @@ input[type="checkbox"] { accent-color: var(--tint); width: 20px; height: 20px; v
 .set .del-set::after { content: ""; position: absolute; inset: -4px -14px -4px -7px; }
 
 /* first page: this week, up next, other routines */
-.week { display: grid; grid-template-columns: repeat(7, 1fr); justify-items: center; margin: 0 0 18px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.week { display: grid; grid-template-columns: repeat(7, 1fr); margin: 0 0 18px; font-size: 15px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.week div { display: grid; justify-items: center; gap: 6px; }
+.week i { font-size: 12px; font-style: normal; }
 .week span { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--done); }
 .week .today { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--tint); color: var(--fg); }
-.week .on { background: var(--tint); color: var(--on-tint); }
+.week .on, .cal-grid .on { background: color-mix(in srgb, var(--up) 24%, var(--card)); }
+/* tick for a trained day */
+.week .on::before, .cal-grid .on::after {
+  content: ""; width: 24px; height: 24px; background: var(--up);
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.500 4.500L19 7.500'/%3E%3C/svg%3E");
+  -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat;
+}
 /* tinted with the colour of the body part it trains most */
 .next { --tone: color-mix(in srgb, var(--c) 18%, var(--card)); position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 18px 10px; padding: 20px; border-radius: 24px; background: var(--tone); }
 .next-text { flex: 1; min-width: 0; display: grid; gap: 4px; }
@@ -340,11 +348,12 @@ ul.plain.rows li { padding: 0; }
 .cal-head { display: flex; align-items: center; gap: 10px; margin: -6px 0 4px; }
 .cal-head .muted { flex: 1; font-size: 15px; white-space: nowrap; }
 .cal-head .link { width: 36px; height: 44px; font-size: 26px; line-height: 1; }
-.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px 0; justify-items: center; font-size: 15px; font-variant-numeric: tabular-nums; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px 0; justify-items: center; font-size: 15px; font-variant-numeric: tabular-nums; }
 .cal-grid i { font-style: normal; font-size: 12px; color: var(--muted); }
-.cal-grid span { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
+.cal-grid span { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
 .cal-grid .today { box-shadow: inset 0 0 0 1.5px var(--faint); color: var(--fg); }
-.cal-grid .on { background: var(--tint); color: var(--on-tint); font-weight: 600; }
+.cal-grid .on { align-content: center; color: var(--fg); font-size: 14px; font-weight: 600; line-height: 1; }
+.cal-grid .on::after { width: 14px; height: 14px; margin-bottom: -2px; }
 /* heat map: five steps from cool (lacking) to warm (trained) */
 .figures { display: flex; justify-content: center; gap: 12px; margin: 4px 0 16px; }
 .heat-bar { display: flex; align-items: center; gap: 3px; margin: 0 0 12px; font-size: 13px; color: var(--muted); }
