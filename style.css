@@ -150,7 +150,10 @@ input[type="checkbox"] { accent-color: var(--tint); width: 20px; height: 20px; v
 .week { display: grid; grid-template-columns: repeat(7, 1fr); margin: 0 0 18px; font-size: 15px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .week div { display: grid; justify-items: center; gap: 6px; }
 .week i { font-size: 12px; font-style: normal; }
-.week span { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--done); }
+.week span, .week button { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--done); }
+.week button { font-size: 0; }
+.week button, .cal-grid button { padding: 0; border: 0; cursor: pointer; transition: transform .1s ease-out; }
+.week button:active, .cal-grid button:active { transform: scale(.92); }
 .week .today { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--tint); color: var(--fg); }
 .week .on, .cal-grid .on { background: color-mix(in srgb, var(--up) 24%, var(--card)); }
 /* tick for a trained day */
@@ -170,7 +173,7 @@ input[type="checkbox"] { accent-color: var(--tint); width: 20px; height: 20px; v
 .next figcaption { display: none; }
 .next .figures .skin { fill: color-mix(in srgb, var(--fg) 14%, var(--tone)); }
 .next .btn { position: relative; flex: 1 0 100%; padding: 14px; font-size: 17px; border-radius: 14px; }
-@media (max-width: 350px) { .week span { width: 34px; height: 34px; } .next { padding: 16px; } .next-name { font-size: 23px; } .next figure { width: 60px; } }
+@media (max-width: 350px) { .week span, .week button { width: 34px; height: 34px; } .next { padding: 16px; } .next-name { font-size: 23px; } .next figure { width: 60px; } }
 .routines-head { display: flex; justify-content: space-between; align-items: center; }
 .routines-head .link { min-height: 44px; margin: -11px 0 -11px 20px; font-size: 15px; }
 ul.plain.routines { border-radius: 20px; }
@@ -217,7 +220,7 @@ h3 .icon { width: 30px; height: 30px; }
 .items li > div { flex: 1; min-width: 0; padding: 0 14px 12px 0; border-bottom: .5px solid var(--line); }
 .items li:last-child > div { border: 0; }
 .items p { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0; }
-.items a { color: var(--fg); font-weight: 600; letter-spacing: -.01em; }
+.items a, .items b { color: var(--fg); font-weight: 600; letter-spacing: -.01em; }
 .items a::after { content: ""; position: absolute; inset: 0; }
 .items .sub { flex: none; font-size: 13px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
@@ -350,7 +353,7 @@ ul.plain.rows li { padding: 0; }
 .cal-head .link { width: 36px; height: 44px; font-size: 26px; line-height: 1; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px 0; justify-items: center; font-size: 15px; font-variant-numeric: tabular-nums; }
 .cal-grid i { font-style: normal; font-size: 12px; color: var(--muted); }
-.cal-grid span { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
+.cal-grid span, .cal-grid button { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
 .cal-grid .today { box-shadow: inset 0 0 0 1.5px var(--faint); color: var(--fg); }
 .cal-grid .on { align-content: center; color: var(--fg); font-size: 14px; font-weight: 600; line-height: 1; }
 .cal-grid .on::after { width: 14px; height: 14px; margin-bottom: -2px; }
@@ -434,6 +437,22 @@ dialog::backdrop { background: rgba(0, 0, 0, .5); }
 dialog h3 { margin: 0; font-size: 17px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--fg); }
 dialog p { color: var(--muted); font-size: 15px; margin: 6px 0 16px; overflow-wrap: anywhere; }
 dialog button:not([hidden]) { display: block; width: 100%; min-height: 44px; }
+
+/* sheet that slides up from the bottom: the workout of a day */
+.sheet { width: 100%; max-width: 430px; max-height: none; margin: auto auto 0; padding: 8px 0 0; overflow: hidden; border-radius: 20px 20px 0 0; background: var(--bg); box-shadow: 0 0 0 1px var(--line); text-align: left; transition: transform .35s cubic-bezier(.32, .72, 0, 1), overlay .35s allow-discrete, display .35s allow-discrete; transform: translateY(100%); }
+.sheet[open] { transform: none; }
+.sheet::backdrop { opacity: 0; background: rgba(0, 0, 0, .4); transition: opacity .35s, overlay .35s allow-discrete, display .35s allow-discrete; }
+.sheet[open]::backdrop { opacity: 1; }
+@starting-style { .sheet[open] { transform: translateY(100%); } .sheet[open]::backdrop { opacity: 0; } }
+.sheet form { display: grid; grid-template: auto minmax(0, 1fr) / 1fr auto; gap: 0; align-items: center; max-height: 82dvh; }
+.sheet form > div { grid-column: 1 / -1; align-self: stretch; overflow-y: auto; overscroll-behavior: contain; padding: 6px 16px env(safe-area-inset-bottom); }
+.sheet h3 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; line-height: 44px; padding-left: 16px; }
+.sheet button:not([hidden]) { width: auto; padding: 0 16px 0 20px; }
+.sheet .sub { margin: 0 0 10px; }
+.sheet .items { margin: 0 0 16px; }
+.sheet .items p { margin: 0; color: inherit; font-size: 17px; }
+.sheet .items .sub { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .sheet, .sheet::backdrop { transition: none; } }
 
 /* rest countdown docked above the tab bar; the fill drains as time runs out */
 #rest {

@@ -279,13 +279,28 @@ function closeForm(hash) {
 // rest times in 15 s steps up to 5 min
 const restOptions = sel => Array.from({ length: 21 }, (_, i) => i * 15).map(s => `<option value="${s}" ${s === sel ? 'selected' : ''}>${s ? clock(s * 1000) : 'off'}</option>`).join('');
 
+// one day in the week row or the calendar; a trained day opens its workout
+function dayCell(d, on, style = '') {
+  const n = +d.slice(8), today = d === todayStr() ? ' today' : '';
+  return on ? `<button class="on${today}" data-date="${d}" ${style} aria-haspopup="dialog" aria-label="${n}, trained, show workout">${n}</button>` : `<span class="${today}" ${style}>${n}</span>`;
+}
+function showDay(date) {
+  const dlg = $('#day');
+  $('h3', dlg).textContent = niceDate(date);
+  $('div', dlg).innerHTML = S.sessions.filter(s => s.date === date).sort(byTime).map(s => `
+    <p class="sub">${[s.dayName && esc(s.dayName), s.ms && duration(s.ms)].filter(Boolean).join(' · ')}</p>
+    <ul class="items">${s.entries.map(e => exItem(e.exId, `<b>${esc(exById(e.exId).name)}</b>`, e.off ? 'off day' : '', e.sets)).join('')}</ul>`).join('');
+  dlg.showModal(); $('div', dlg).scrollTop = 0;
+}
+$('#day').addEventListener('click', ev => { if (ev.target.id === 'day') ev.target.close(); }); // tapped outside the sheet
+
 // first page: this week, the routine that is up next, then the others
 function viewHome() {
   if (!S.days.length) return `<h2>Create your first routine</h2><p class="muted">Name it, for example Push or Legs, then add its exercises. Used PhaseLift before? Sign in at the top right to get your workouts back.</p><div class="finish"><button class="btn new-day">create routine</button></div>`;
   const log = S.sessions.slice().sort(byTime).reverse(), trained = new Set(log.map(s => s.date)), now = new Date();
   const week = [...'MTWTFSS'].map((l, i) => {
     const d = dateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7 + i)), on = trained.has(d);
-    return `<div><i>${l}</i><span class="${on ? 'on' : ''}${d === todayStr() ? ' today' : ''}"${on ? ` role="img" aria-label="${+d.slice(8)}, trained"` : ''}>${on ? '' : +d.slice(8)}</span></div>`;
+    return `<div><i>${l}</i>${dayCell(d, on)}</div>`;
   }).join('');
   // the split loops in your order: the routine after the last one you did is next, then the rest follow
   const done = log.find(s => S.days.some(d => d.id === s.dayId)), at = done ? S.days.findIndex(d => d.id === done.dayId) + 1 : 0;
@@ -309,16 +324,19 @@ function viewHome() {
       : `<span class="about"><a href="#routine/${d.id}">${esc(d.name)}</a><span class="sub">${plural(d.exercises.length, 'exercise')} · ${last(d)}</span></span>`}</li>`).join('')}</ul>` : ''}`;
 }
 
-// a routine that is only being looked at: every set is a chip
+// an exercise with every set as a chip: in a routine, and in a finished workout
 function setChip({ w, r }, min) {
   if (!w) return `<span>${esc(r) || min + '+'} <i>reps</i></span>`;
   return `<span>${esc(w)} <i>×</i> ${esc(r) || min + '+'}</span>`;
 }
+function exItem(id, name, note, sets) {
+  const { muscle } = exById(id);
+  return `<li data-m="${esc(muscle)}">${icon(muscle)}<div><p>${name}<span class="sub">${note}</span></p><div class="chips">${sets.map(s => setChip(s, cfg(id).repMin)).join('')}</div></div></li>`;
+}
 function routineList(day) {
   return `<ul class="items">${day.exercises.map(id => {
-    const ex = exById(id), { rest, repMin } = cfg(id);
-    return `<li data-m="${esc(ex.muscle)}">${icon(ex.muscle)}<div><p><a href="#ex/${encodeURIComponent(id)}">${esc(ex.name)}</a><span class="sub">rest ${rest ? clock(rest * 1000) : 'off'}</span></p>
-      <div class="chips">${getEntry(S.draft, id, day).sets.map(s => setChip(s, repMin)).join('')}</div></div></li>`;
+    const { rest } = cfg(id);
+    return exItem(id, `<a href="#ex/${encodeURIComponent(id)}">${esc(exById(id).name)}</a>`, `rest ${rest ? clock(rest * 1000) : 'off'}`, getEntry(S.draft, id, day).sets);
   }).join('')}</ul>`;
 }
 const finished = en => en.sets.every(s => s.done);
@@ -401,12 +419,12 @@ let monthShift = 0; // 0 = this month, -1 = last month
 function calendar() {
   const now = new Date(), y = now.getFullYear(), m = now.getMonth() + monthShift;
   const first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate(), blanks = (first.getDay() + 6) % 7; // weeks start on Monday
-  const trained = new Set(S.sessions.map(s => s.date)), today = todayStr();
+  const trained = new Set(S.sessions.map(s => s.date));
   let count = 0, cells = '';
   for (let i = 1; i <= days; i++) {
     const ds = dateStr(new Date(y, m, i)), on = trained.has(ds);
     count += on;
-    cells += `<span class="${on ? 'on' : ''}${ds === today ? ' today' : ''}"${i === 1 ? ` style="grid-column:${blanks + 1}"` : ''}${on ? ` aria-label="${i}, trained"` : ''}>${i}</span>`;
+    cells += dayCell(ds, on, i === 1 ? `style="grid-column:${blanks + 1}"` : '');
   }
   const older = S.sessions.some(s => s.date < dateStr(first));
   return `<section class="cal">
@@ -767,6 +785,7 @@ app.addEventListener('click', ev => {
     const d = S.days.find(x => x.id === t.dataset.day);
     if (confirm(`Delete "${d.name}"? Logged sessions stay in history.`)) { S.days = S.days.filter(x => x !== d); S.draft = null; closeForm('#today'); }
   }
+  else if (t.dataset.date) showDay(t.dataset.date);
   else if (t.matches('.part > button')) t.setAttribute('aria-expanded', t.parentNode.classList.toggle('open'));
   else if (c.contains('month')) { monthShift += +t.dataset.d; render(); }
   else if (c.contains('export')) exportData();
