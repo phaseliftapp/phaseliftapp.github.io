@@ -338,7 +338,7 @@ function viewRoutine() {
       ${icon(ex.muscle)}
       <div class="ex-head">
         <a class="ex-name" href="#ex/${encodeURIComponent(exId)}">${esc(ex.name)}</a>
-        <span class="sub">${esc(ex.muscle)} · <span class="count">${setCount(en)}</span></span>
+        <span class="sub">${esc(ex.muscle)} · <span class="count">${setCount(en)}</span>${open ? '' : ` · rest ${a.cfg.rest ? clock(a.cfg.rest * 1000) : 'off'}`}</span>
         ${rec ? `<span class="target"><span class="tag t-${rec.k}">${rec.tag}</span> ${fmt(rec.w)} kg × ${esc(rec.target)}</span>` : ''}
       </div>
       ${edit ? `<p class="tools"><button class="link mv" data-d="-1" ${idx === 0 ? 'disabled' : ''}>↑ up</button><button class="link mv" data-d="1" ${idx === list.length - 1 ? 'disabled' : ''}>↓ down</button><button class="link rm">remove</button></p>` : ''}
@@ -792,7 +792,7 @@ function finish() {
   for (const [exId, en] of Object.entries(d.entries)) {
     const filled = en.sets.map(s => ({ w: num(s.w), r: parseInt(s.r, 10), done: s.done })).filter(s => s.w !== null && s.r > 0);
     const sets = filled.filter(s => s.done).map(({ w, r }) => ({ w, r }));
-    skipped += filled.length - sets.length;
+    if (en.touched) skipped += filled.length - sets.length; // exercises you never got to are left out without asking
     if (sets.length) entries.push({ exId, sets, off: !!(en.off || d.off) });
   }
   if (!entries.length) return toast('Tick ✓ the sets you completed');
