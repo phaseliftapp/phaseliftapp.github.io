@@ -312,7 +312,8 @@ ul.plain.rows li { padding: 0; }
 
 .sess { background: var(--card); border-radius: 12px; padding: 12px 16px 4px; margin-bottom: 12px; }
 .sess ul.plain { border-radius: 0; background: none; }
-.sess ul.plain li { padding: 8px 0; font-size: 15px; }
+.sess ul.plain li { padding: 8px 32px 8px 0; font-size: 15px; }
+.del-entry { position: absolute; right: -12px; top: 0; bottom: 0; width: 40px; color: var(--muted); font-size: 20px; line-height: 1; }
 .sess .ex-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
 .sess .ex-head b, .cal-head b { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
 .sess .ex-head p { margin: 0; font-size: 14px; }

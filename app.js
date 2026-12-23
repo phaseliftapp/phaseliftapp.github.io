@@ -379,7 +379,7 @@ function viewHistory() {
   return `<h2>History</h2>` + ss.map(s => `
     <section class="sess">
       <div class="ex-head"><div><b>${esc(niceDate(s.date))}</b><p class="muted">${[s.dayName && esc(s.dayName), s.ms && duration(s.ms)].filter(Boolean).join(' · ')}</p></div><button class="link del-sess" data-id="${s.id}">delete</button></div>
-      <ul class="plain">${s.entries.map(e => `<li><span class="part-name" data-m="${esc(exById(e.exId).muscle)}">${esc(exById(e.exId).name)}</span><span class="muted">${esc(setsText(e.sets))}${e.off ? ' · off day' : ''}</span></li>`).join('')}</ul>
+      <ul class="plain">${s.entries.map((e, i) => `<li><span class="part-name" data-m="${esc(exById(e.exId).muscle)}">${esc(exById(e.exId).name)}</span><span class="muted">${esc(setsText(e.sets))}${e.off ? ' · off day' : ''}</span><button class="link del-entry" data-id="${s.id}" data-i="${i}" aria-label="remove ${esc(exById(e.exId).name)}">×</button></li>`).join('')}</ul>
     </section>`).join('');
 }
 
@@ -531,7 +531,7 @@ function viewExercise(id) {
 function viewSettings() {
   return `<h2>Settings</h2>
     <ul class="plain"><li><a href="#exercises">Exercises</a><span class="muted">${allEx().length} ›</span></li>
-      <li><label for="theme">Theme</label><select id="theme">${[['', 'automatic'], ['light', 'light'], ['dark', 'dark']].map(([v, t]) => `<option value="${v}" ${v === (S.settings.theme || '') ? 'selected' : ''}>${t}</option>`).join('')}</select></li></ul>
+      <li><label for="theme">Theme</label><select id="theme">${[['light', 'light'], ['dark', 'dark'], ['', 'automatic']].map(([v, t]) => `<option value="${v}" ${v === (S.settings.theme ?? 'light') ? 'selected' : ''}>${t}</option>`).join('')}</select></li></ul>
     <h3>Defaults</h3>
     <form class="defaults">
       <label><span>rep range</span><input name="repMin" aria-label="minimum reps" inputmode="numeric" value="${S.settings.repMin}">–<input name="repMax" aria-label="maximum reps" inputmode="numeric" value="${S.settings.repMax}"></label>
@@ -725,6 +725,14 @@ app.addEventListener('click', ev => {
   }
   else if (c.contains('del-sess')) {
     if (confirm('Delete this session? This cannot be undone.')) { S.sessions = S.sessions.filter(s => s.id !== t.dataset.id); render(); }
+  }
+  else if (c.contains('del-entry')) {
+    const s = S.sessions.find(x => x.id === t.dataset.id), i = +t.dataset.i;
+    if (confirm(`Remove ${exById(s.entries[i].exId).name} from this workout? This cannot be undone.`)) {
+      s.entries.splice(i, 1);
+      if (!s.entries.length) S.sessions = S.sessions.filter(x => x !== s); // nothing left of the workout
+      render();
+    }
   }
   else if (c.contains('del-day')) {
     const d = S.days.find(x => x.id === t.dataset.day);
