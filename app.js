@@ -553,12 +553,13 @@ function viewSettings() {
     </ol>`;
 }
 
-function render() {
+function render(keep = true) {
   nav();
   const [r, arg] = (location.hash.slice(1) || 'today').split('/');
   const views = { today: () => currentDay() ? viewRoutine() : viewHome(), routine: viewRoutine, history: viewHistory, stats: viewStats, exercises: viewExercises, settings: viewSettings, ex: () => viewExercise(decodeURIComponent(arg || '')) };
   app.innerHTML = (views[r] || views.today)();
-  save(); applyTheme(); // erase and import can change the theme
+  if (keep) save();
+  applyTheme(); // erase and import can change the theme
 }
 
 /* ---------- events ---------- */
@@ -842,6 +843,9 @@ function importFile(file) {
   rd.readAsText(file);
 }
 
+// changed in another tab: take that over, or this tab would later save its old copy on top.
+// Not saved again here, so two tabs can't keep answering each other.
+window.addEventListener('storage', ev => { if (ev.key === KEY && ev.newValue) { S = load(); render(false); } });
 window.addEventListener('hashchange', ev => {
   const old = new URL(ev.oldURL).hash.slice(1) || 'today', r = route('#' + old);
   if (r !== 'ex') from = r === 'today' || r === 'routine' ? old : 'exercises';
