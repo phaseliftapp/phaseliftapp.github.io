@@ -20,7 +20,7 @@ The trend chart uses estimated 1-rep max (Epley), so different weight × rep com
 
 ## Features
 
-- Create a routine (name + exercises), pick it on the Workout screen, then start the workout; rename or delete it under **edit**
+- Create a routine (name + exercises), open it from the Workout screen or start the one that is up next; rename or delete it under **edit**
 - Add or remove exercises mid-workout; at finish, choose to update the routine or keep the change to that workout only
 - Each exercise has a coloured body-part icon on a line that fills in as you tick sets; tap an exercise for past sets, rest time, off day and adding or removing sets
 - Workout timer from start to finish, saved in history
