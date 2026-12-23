@@ -264,8 +264,8 @@ const setCount = en => (doneSets(en) ? `${doneSets(en)} of ` : '') + plural(en.s
 function routineBar(day, live) {
   if (live) return `<div class="routine"><h2>${esc(day.name)}</h2>${S.draft.startedAt ? `<span class="timer" role="timer" aria-label="workout time">${clock(Date.now() - S.draft.startedAt)}</span>` : ''}</div>`;
   if (day === S.ui.form) return `<div class="routine"><input class="day-name" value="${esc(day.name)}" placeholder="routine name" aria-label="routine name" maxlength="40"></div>`;
-  return `<p><a class="back" href="#today">← routines</a></p><div class="routine"><h2>${esc(day.name)}</h2></div>
-    <div class="meta"><span>${plural(day.exercises.length, 'exercise')}</span><button class="link edit-day">edit</button></div>`;
+  return `<div class="view-nav"><a class="back" href="#today">‹ routines</a><button class="link edit-day">edit</button></div><div class="routine"><h2>${esc(day.name)}</h2></div>
+    <p class="sub">${plural(day.exercises.length, 'exercise')} · ${plural(day.exercises.reduce((n, id) => n + getEntry(S.draft, id, day).sets.length, 0), 'set')}</p>`;
 }
 // weights, reps and sets entered outside a workout belong to the routine
 function planSets(day, exId) { if (!isLive()) (day.sets = day.sets || {})[exId] = S.draft.entries[exId].sets.map(s => ({ ...s })); }
@@ -309,6 +309,19 @@ function viewHome() {
       : `<span class="about"><a href="#routine/${d.id}">${esc(d.name)}</a><span class="sub">${plural(d.exercises.length, 'exercise')} · ${last(d)}</span></span>`}</li>`).join('')}</ul>` : ''}`;
 }
 
+// a routine that is only being looked at: every set is a chip
+function setChip({ w, r }, min) {
+  if (!w) return `<span>${esc(r) || min + '+'} <i>reps</i></span>`;
+  return `<span>${esc(w)} <i>×</i> ${esc(r) || min + '+'}</span>`;
+}
+function routineList(day) {
+  return `<ul class="items">${day.exercises.map(id => {
+    const ex = exById(id), { rest, repMin } = cfg(id);
+    return `<li data-m="${esc(ex.muscle)}">${icon(ex.muscle)}<div><p><a href="#ex/${encodeURIComponent(id)}">${esc(ex.name)}</a><span class="sub">rest ${rest ? clock(rest * 1000) : 'off'}</span></p>
+      <div class="chips">${getEntry(S.draft, id, day).sets.map(s => setChip(s, repMin)).join('')}</div></div></li>`;
+  }).join('')}</ul>`;
+}
+const finished = en => en.sets.every(s => s.done);
 function viewRoutine() {
   const day = currentDay();
   if (!day) return viewHome();
@@ -328,28 +341,28 @@ function viewRoutine() {
       <button class="link edit-day">edit</button>
     </div>`;
   if (!list.length) h += `<p class="muted">No exercises in this routine yet. ${open ? 'Add the ones you want below.' : 'Tap edit to add some.'}</p>`;
-  else if (!open) h += '<div class="plan view">';
-  if (open) h += `<div class="plan${edit ? ' editing' : ''}">`;
-  const lock = open ? '' : ' readonly tabindex="-1"';
+  if (!open) return list.length ? h + routineList(day) : h;
+  h += `<div class="plan${edit ? ' editing' : ''}">`;
+  // a workout shows one exercise at a time, starting with the first unfinished one
+  if (!edit && !list.includes(S.ui.open)) S.ui.open = list.find(id => !finished(getEntry(d, id, day)));
   list.forEach((exId, idx) => {
     const ex = exById(exId), a = analyze(exId), en = getEntry(d, exId, day);
     const rec = a.rec;
-    h += `<section class="ex${S.ui.open === exId ? ' open' : ''}" data-ex="${esc(exId)}" data-m="${esc(ex.muscle)}" style="--p:${doneSets(en) / en.sets.length}">
+    h += `<section class="ex${S.ui.open === exId ? ' open' : ''}${finished(en) ? ' fin' : ''}" data-ex="${esc(exId)}" data-m="${esc(ex.muscle)}">
       ${icon(ex.muscle)}
       <div class="ex-head">
         <a class="ex-name" href="#ex/${encodeURIComponent(exId)}">${esc(ex.name)}</a>
-        <span class="sub">${esc(ex.muscle)} · <span class="count">${setCount(en)}</span>${open ? '' : ` · rest ${a.cfg.rest ? clock(a.cfg.rest * 1000) : 'off'}`}</span>
+        <span class="sub">${esc(ex.muscle)} · <span class="count">${setCount(en)}</span></span>
         ${rec ? `<span class="target"><span class="tag t-${rec.k}">${rec.tag}</span> ${fmt(rec.w)} kg × ${esc(rec.target)}</span>` : ''}
       </div>
       ${edit ? `<p class="tools"><button class="link mv" data-d="-1" ${idx === 0 ? 'disabled' : ''}>↑ up</button><button class="link mv" data-d="1" ${idx === list.length - 1 ? 'disabled' : ''}>↓ down</button><button class="link rm">remove</button></p>` : ''}
-      <div class="sets"><p class="row units" aria-hidden="true"><span></span><span>kg</span><span></span><span>reps</span></p>${en.sets.map((s, i) => `
-        <div class="set${s.done ? ' done' : ''}"><div class="row"><span class="n">${i + 1}</span><input class="w" data-i="${i}" inputmode="decimal" value="${esc(s.w)}"${lock} aria-label="weight set ${i + 1}"><span class="u">×</span><input class="r" data-i="${i}" inputmode="numeric" value="${esc(s.r)}" placeholder="${rec && rec.k === 'hold' ? '' : a.cfg.repMin}"${lock} aria-label="reps set ${i + 1}"><button class="done-set" data-i="${i}" aria-pressed="${!!s.done}" aria-label="mark set ${i + 1} done" ${d.started && !edit ? '' : 'disabled'}>✓</button>${open && en.sets.length > 1 ? `<button class="link del-set" data-i="${i}" aria-label="remove set">×</button>` : ''}</div>${prevSets(exId, i)}</div>`).join('')}
+      <div class="fold"><div><div class="sets"><p class="row units" aria-hidden="true"><span></span><span>kg</span><span></span><span>reps</span></p>${en.sets.map((s, i) => `
+        <div class="set${s.done ? ' done' : ''}"><div class="row"><span class="n">${i + 1}</span><input class="w" data-i="${i}" inputmode="decimal" value="${esc(s.w)}" aria-label="weight set ${i + 1}"><span class="u">×</span><input class="r" data-i="${i}" inputmode="numeric" value="${esc(s.r)}" placeholder="${rec && rec.k === 'hold' ? '' : a.cfg.repMin}" aria-label="reps set ${i + 1}"><button class="done-set" data-i="${i}" aria-pressed="${!!s.done}" aria-label="mark set ${i + 1} done" ${d.started && !edit ? '' : 'disabled'}>✓</button>${en.sets.length > 1 ? `<button class="link del-set" data-i="${i}" aria-label="remove set">×</button>` : ''}</div>${prevSets(exId, i)}</div>`).join('')}
       </div>
-      ${open ? `<div class="ex-foot"><button class="link add-set">+ set</button><label class="rest-pick">rest <select class="rest-time">${restOptions(a.cfg.rest)}</select></label><label class="check"><input type="checkbox" class="ex-off" ${en.off ? 'checked' : ''}> off day</label></div>
-      <p class="hint">${esc(hintFor(exId))}</p>` : ''}
+      <div class="ex-foot"><button class="link add-set">+ set</button><label class="rest-pick">rest <select class="rest-time">${restOptions(a.cfg.rest)}</select></label><label class="check"><input type="checkbox" class="ex-off" ${en.off ? 'checked' : ''}> off day</label></div>
+      <p class="hint">${esc(hintFor(exId))}</p></div></div>
     </section>`;
   });
-  if (!open) return h + (list.length ? '</div>' : '');
   h += `<div class="add">
       <button class="link toggle-add">add exercise</button>
       <div class="add-box" ${S.ui.adding || !list.length ? '' : 'hidden'}>
@@ -642,12 +655,26 @@ app.addEventListener('change', ev => {
   else if (t.classList.contains('import')) importFile(t.files[0]);
 });
 
-// the exercise you're on shows its previous sets; toggled in place so it animates
-function choose(ev) {
-  const sec = ev.target.closest('.ex'); if (!sec) return;
-  S.ui.open = sec.dataset.ex;
-  app.querySelectorAll('.ex').forEach(x => x.classList.toggle('open', x === sec));
+// the exercise you're on is unfolded; toggled in place so it animates
+function openEx(id) {
+  S.ui.open = id;
+  app.querySelectorAll('.ex').forEach(x => x.classList.toggle('open', x.dataset.ex === id));
   save();
+}
+function choose(ev) {
+  const sec = ev.target.closest('.ex'); if (!sec || sec.classList.contains('open')) return;
+  if (!S.ui.form) ev.preventDefault(); // on a folded exercise the name unfolds it, once open it leads to its page
+  openEx(sec.dataset.ex);
+}
+// all sets ticked: after a moment to see it, fold this one and move on to the next unfinished exercise
+function nextEx(exId) {
+  setTimeout(() => {
+    const d = S.draft; if (!d || !d.list || S.ui.form || S.ui.open !== exId || !$('.ex.open') || !finished(d.entries[exId])) return;
+    const at = d.list.indexOf(exId), next = d.list.slice(at + 1).concat(d.list.slice(0, at)).find(id => !finished(d.entries[id]));
+    openEx(next);
+    const sec = $('.ex.open'); // once unfolded, bring it into view
+    if (sec) setTimeout(() => sec.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 350);
+  }, 600);
 }
 app.addEventListener('focusin', ev => { if (ev.target.matches('.w, .r')) choose(ev); });
 app.addEventListener('click', choose);
@@ -691,7 +718,8 @@ app.addEventListener('click', ev => {
     save(); tick();
     // toggle in place (no re-render) so only this row animates
     t.closest('.set').classList.toggle('done', s.done); t.setAttribute('aria-pressed', s.done);
-    sec.style.setProperty('--p', doneSets(en) / en.sets.length); $('.count', sec).textContent = setCount(en);
+    sec.classList.toggle('fin', finished(en)); $('.count', sec).textContent = setCount(en);
+    if (finished(en)) nextEx(exId);
   }
   else if (c.contains('del-set')) { const en = S.draft.entries[exId]; en.sets.splice(+t.dataset.i, 1); en.touched = true; planSets(day, exId); render(); }
   else if (c.contains('order-days')) { S.ui.order = !S.ui.order; render(); }
@@ -711,13 +739,13 @@ app.addEventListener('click', ev => {
   else if (c.contains('toggle-add')) { S.ui.adding = !S.ui.adding; render(); if (S.ui.adding) $('.add-q').focus(); }
   else if (c.contains('add-ex')) {
     const id = t.closest('[data-add]').dataset.add;
-    exerciseList(day).push(id);
+    exerciseList(day).push(id); S.ui.open = id;
     S.ui.addQ = ''; S.ui.adding = false; render(); toast(`Added ${exById(id).name}`);
   }
   else if (c.contains('start-btn')) {
     const go = day || S.days.find(x => x.id === t.dataset.day), d = getDraft(go);
     go.exercises.forEach(id => getEntry(d, id, go));
-    Object.assign(d, { started: true, startedAt: Date.now(), date: todayStr() }); S.ui.adding = false; render(); scrollTo(0, 0);
+    Object.assign(d, { started: true, startedAt: Date.now(), date: todayStr() }); S.ui.adding = false; S.ui.open = null; render(); scrollTo(0, 0);
   }
   else if (c.contains('finish-btn')) finish();
   else if (c.contains('discard-btn')) {
