@@ -19,6 +19,8 @@ const clock = ms => { // running timer: 4:05, 1:04:05
   return (h ? h + ':' + p(Math.floor(s / 60) % 60) : Math.floor(s / 60)) + ':' + p(s % 60);
 };
 const duration = ms => { const m = Math.max(1, Math.round(ms / 60000)); return (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`).replace(/ /g, '\u00a0'); };
+const whole = n => Math.round(n).toLocaleString('en');
+const monday = (shift = 0) => { const d = new Date(); return dateStr(new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7 + shift * 7)); }; // of this week, or shift weeks away
 const e1rm = (w, r) => r > 0 ? w * (1 + r / 30) : 0; // Epley estimate
 
 /* ---------- state ---------- */
@@ -218,11 +220,11 @@ function getEntry(d, exId, day) {
   }
   return en;
 }
-// the same set in the last two sessions, newest first, lined up under the set's weight and reps
-function prevSets(exId, i) {
-  const rows = S.sessions.filter(s => s.entries.some(e => e.exId === exId)).sort(byTime).slice(-2).reverse()
-    .map(s => s.entries.find(e => e.exId === exId).sets[i]).filter(Boolean);
-  return rows.length ? `<div class="prev"><div>${rows.map(s => `<p role="img" aria-label="previously ${fmt(s.w)} kg × ${s.r}"><span>${fmt(s.w)}</span><span>${s.r}</span></p>`).join('')}</div></div>` : '';
+// what you did in the last two sessions of an exercise, newest first; each set shows its own beside the weight
+const pastSets = exId => S.sessions.map(s => ({ ...s, e: s.entries.find(e => e.exId === exId) })).filter(s => s.e).sort(byTime).slice(-2).reverse().map(s => s.e.sets);
+function lastCell(past, i) {
+  const rows = past.map(sets => sets[i]).filter(Boolean).map(s => `${fmt(s.w)} × ${s.r}`);
+  return `<span class="last">${rows.length ? rows.map(t => `<span>${t}</span>`).join('') : '–'}</span>`;
 }
 function hintFor(exId) {
   const d = S.draft; if (!d) return '';
@@ -285,12 +287,22 @@ function dayCell(d, on, style = '') {
   return on ? `<button class="on${today}" data-date="${d}" ${style} aria-haspopup="dialog" aria-label="${n}, trained, show workout">${n}</button>` : `<span class="${today}" ${style}>${n}</span>`;
 }
 function showDay(date) {
-  const dlg = $('#day');
-  $('h3', dlg).textContent = niceDate(date);
-  $('div', dlg).innerHTML = S.sessions.filter(s => s.date === date).sort(byTime).map(s => `
-    <p class="sub">${[s.dayName && esc(s.dayName), s.ms && duration(s.ms)].filter(Boolean).join(' · ')}</p>
-    <ul class="items">${s.entries.map(e => exItem(e.exId, `<b>${esc(exById(e.exId).name)}</b>`, e.off ? 'off day' : '', e.sets)).join('')}</ul>`).join('');
+  showWorkouts(niceDate(date), S.sessions.filter(s => s.date === date).sort(byTime).map(s => [s, s.dayName || '']));
+}
+// the sheet: [session, line above it] for a day, or for the workout you just finished
+function showWorkouts(title, list) {
+  const dlg = $('#day'), box = (n, unit) => `<div><b>${n}</b><span>${unit}</span></div>`;
+  $('h3', dlg).textContent = title;
+  $('div', dlg).innerHTML = list.map(([s, text]) => `<p class="sub">${esc(text)}</p>
+    <div class="nums">${box(s.ms ? Math.max(1, Math.round(s.ms / 60000)) : '–', 'minutes')}${box(totals([s]).sets, 'sets')}${box(whole(totals([s]).weight), 'kg lifted')}</div>
+    <ul class="items">${s.entries.map(e => exItem(e.exId, `<b>${esc(exById(e.exId).name)}</b>`, e.off ? 'off day' : isBest(s, e) ? '<span class="t-up">↑ new best</span>' : '', e.sets)).join('')}</ul>`).join('');
   dlg.showModal(); $('div', dlg).scrollTop = 0;
+}
+// better than every earlier session of that exercise, by estimated 1-rep max, or by reps when no weight is logged
+function isBest(s, e) {
+  const top = x => Math.max(...x.sets.map(({ w, r }) => e1rm(w, r) || r / 1000));
+  const before = S.sessions.filter(x => byTime(x, s) < 0).flatMap(x => x.entries.filter(y => y.exId === e.exId));
+  return before.length > 0 && top(e) > Math.max(...before.map(top)) + 1e-6;
 }
 $('#day').addEventListener('click', ev => { if (ev.target.id === 'day') ev.target.close(); }); // tapped outside the sheet
 
@@ -298,6 +310,7 @@ $('#day').addEventListener('click', ev => { if (ev.target.id === 'day') ev.targe
 function viewHome() {
   if (!S.days.length) return `<h2>Create your first routine</h2><p class="muted">Name it, for example Push or Legs, then add its exercises. Used PhaseLift before? Sign in at the top right to get your workouts back.</p><div class="finish"><button class="btn new-day">create routine</button></div>`;
   const log = S.sessions.slice().sort(byTime).reverse(), trained = new Set(log.map(s => s.date)), now = new Date();
+  const goal = S.settings.goal ?? 3, count = log.filter(s => s.date >= monday() && s.date < monday(1)).length;
   const week = [...'MTWTFSS'].map((l, i) => {
     const d = dateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7 + i)), on = trained.has(d);
     return `<div><i>${l}</i>${dayCell(d, on)}</div>`;
@@ -311,7 +324,8 @@ function viewHome() {
   };
   const last = day => { const s = log.find(x => x.dayId === day.id); return s ? `last ${niceDate(s.date)}` : 'not done yet'; };
   const lit = parts(next), order = S.ui.order && others.length;
-  return `<h2>This week</h2><div class="week">${week}</div>
+  return `<h2 class="goal">This week <span>${count < goal ? `<b>${count}</b> of ${goal} workouts` : `<b>${plural(count, 'workout')}</b>, goal reached`}</span></h2>
+    <div class="week">${week}</div><div class="goal-bar" aria-hidden="true">${Array.from({ length: goal }, (_, i) => `<i class="${i < count ? 'on' : ''}"></i>`).join('')}</div>
     <section class="next" data-m="${esc(lit[0] || '')}">
       <div class="next-text"><span class="sub">up next</span><a class="next-name" href="#routine/${next.id}">${esc(next.name)}</a>
         <span class="sub">${plural(next.exercises.length, 'exercise')}</span><span class="sub">${last(next)}</span></div>
@@ -365,7 +379,7 @@ function viewRoutine() {
   if (!edit && !list.includes(S.ui.open)) S.ui.open = list.find(id => !finished(getEntry(d, id, day)));
   list.forEach((exId, idx) => {
     const ex = exById(exId), a = analyze(exId), en = getEntry(d, exId, day);
-    const rec = a.rec;
+    const rec = a.rec, past = edit ? [] : pastSets(exId);
     h += `<section class="ex${S.ui.open === exId ? ' open' : ''}${finished(en) ? ' fin' : ''}" data-ex="${esc(exId)}" data-m="${esc(ex.muscle)}">
       ${icon(ex.muscle)}
       <div class="ex-head">
@@ -374,8 +388,8 @@ function viewRoutine() {
         ${rec ? `<span class="target"><span class="tag t-${rec.k}">${rec.tag}</span> ${fmt(rec.w)} kg × ${esc(rec.target)}</span>` : ''}
       </div>
       ${edit ? `<p class="tools"><button class="link mv" data-d="-1" ${idx === 0 ? 'disabled' : ''}>↑ up</button><button class="link mv" data-d="1" ${idx === list.length - 1 ? 'disabled' : ''}>↓ down</button><button class="link rm">remove</button></p>` : ''}
-      <div class="fold"><div><div class="sets"><p class="row units" aria-hidden="true"><span></span><span>kg</span><span></span><span>reps</span></p>${en.sets.map((s, i) => `
-        <div class="set${s.done ? ' done' : ''}"><div class="row"><span class="n">${i + 1}</span><input class="w" data-i="${i}" inputmode="decimal" value="${esc(s.w)}" aria-label="weight set ${i + 1}"><span class="u">×</span><input class="r" data-i="${i}" inputmode="numeric" value="${esc(s.r)}" placeholder="${rec && rec.k === 'hold' ? '' : a.cfg.repMin}" aria-label="reps set ${i + 1}"><button class="done-set" data-i="${i}" aria-pressed="${!!s.done}" aria-label="mark set ${i + 1} done" ${d.started && !edit ? '' : 'disabled'}>✓</button>${en.sets.length > 1 ? `<button class="link del-set" data-i="${i}" aria-label="remove set">×</button>` : ''}</div>${prevSets(exId, i)}</div>`).join('')}
+      <div class="fold"><div><div class="sets${past.length ? ' has-last' : ''}"><p class="row units" aria-hidden="true"><span></span>${past.length ? `<span>last${past.length > 1 ? ' two' : ''}</span>` : ''}<span>kg</span><span></span><span>reps</span></p>${en.sets.map((s, i) => `
+        <div class="set${s.done ? ' done' : ''}"><div class="row"><span class="n">${i + 1}</span>${past.length ? lastCell(past, i) : ''}<input class="w" data-i="${i}" inputmode="decimal" value="${esc(s.w)}" aria-label="weight set ${i + 1}"><span class="u">×</span><input class="r" data-i="${i}" inputmode="numeric" value="${esc(s.r)}" placeholder="${rec && rec.k === 'hold' ? '' : a.cfg.repMin}" aria-label="reps set ${i + 1}"><button class="done-set" data-i="${i}" aria-pressed="${!!s.done}" aria-label="mark set ${i + 1} done" ${d.started && !edit ? '' : 'disabled'}>✓</button>${en.sets.length > 1 ? `<button class="link del-set" data-i="${i}" aria-label="remove set">×</button>` : ''}</div></div>`).join('')}
       </div>
       <div class="ex-foot"><button class="link add-set">+ set</button><label class="rest-pick">rest <select class="rest-time">${restOptions(a.cfg.rest)}</select></label><label class="check"><input type="checkbox" class="ex-off" ${en.off ? 'checked' : ''}> off day</label></div>
       <p class="hint">${esc(hintFor(exId))}</p></div></div>
@@ -433,6 +447,22 @@ function calendar() {
     <div class="cal-grid">${[...'MTWTFSS'].map(d => `<i>${d}</i>`).join('')}${cells}</div>
   </section>`;
 }
+const totals = list => {
+  const sets = list.flatMap(s => s.entries).flatMap(e => e.sets);
+  return { weight: sets.reduce((n, { w, r }) => n + w * r, 0), sets: sets.length, time: list.reduce((n, s) => n + (s.ms || 0), 0) };
+};
+// the last 12 weeks as bars, this week last
+function trend() {
+  const by = S.ui.trend || 'weight', text = n => by === 'weight' ? `${whole(n)} kg` : by === 'time' ? (n ? duration(n) : '0 min') : plural(n, 'set');
+  const weeks = Array.from({ length: 12 }, (_, i) => totals(S.sessions.filter(s => s.date >= monday(i - 11) && s.date < monday(i - 10)))[by]);
+  const max = Math.max(...weeks) || 1;
+  return `<section class="trend">
+    <p><b>${text(weeks[11])}</b> ${{ weight: 'lifted', sets: 'done', time: 'trained' }[by]} this week</p>
+    <div class="bars" role="img" aria-label="per week, oldest first: ${weeks.map(text).join(', ')}">${weeks.map(n => `<i style="height:${Math.round(n / max * 100)}%"></i>`).join('')}</div>
+    <p class="axis"><span>${shortDate(monday(-11)).slice(0, 5)}</span><span>this week</span></p>
+    <div class="pick">${['weight', 'sets', 'time'].map(k => `<button data-trend="${k}" aria-pressed="${k === by}">${k}</button>`).join('')}</div>
+  </section>`;
+}
 // per body part since a date: sets, volume (kg x reps), training load and average strength change, each split by sub-muscle
 function muscleStats(since) {
   const row = name => ({ name, sets: 0, vol: 0, load: 0, gains: [] });
@@ -479,7 +509,8 @@ function viewStats() {
   const colour = i => `style="--heat:var(--h${i})"`, heat = m => colour(stats.find(x => x.name === m).heat);
   const gain = g => g === null ? '<span class="muted">–</span>' : g > 0 ? `<span class="t-up">↑ ${g}%</span>` : g < 0 ? `<span class="t-deload">↓ ${-g}%</span>` : '<span class="muted">=</span>';
   const cells = x => `<span class="name${x.sets ? '' : ' muted'}"><i ${colour(x.heat)}></i>${x.name}</span><span>${x.sets}</span><span>${Math.round(x.vol).toLocaleString('en')}</span><span>${gain(x.gain)}</span>`;
-  return `<h2>Stats</h2>${calendar()}
+  return `<h2>Stats</h2>${trend()}
+    <h3>Calendar</h3>${calendar()}
     <h3>Last 4 weeks</h3>
     <section class="body">
       <div class="figures">${figure('front', heat)}${figure('back', heat)}</div>
@@ -562,7 +593,8 @@ function viewExercise(id) {
 function viewSettings() {
   return `<h2>Settings</h2>
     <ul class="plain"><li><a href="#exercises">Exercises</a><span class="muted">${allEx().length} ›</span></li>
-      <li><label for="theme">Theme</label><select id="theme">${[['light', 'light'], ['dark', 'dark'], ['', 'automatic']].map(([v, t]) => `<option value="${v}" ${v === (S.settings.theme ?? 'light') ? 'selected' : ''}>${t}</option>`).join('')}</select></li></ul>
+      <li><label for="theme">Theme</label><select id="theme">${[['light', 'light'], ['dark', 'dark'], ['', 'automatic']].map(([v, t]) => `<option value="${v}" ${v === (S.settings.theme ?? 'light') ? 'selected' : ''}>${t}</option>`).join('')}</select></li>
+      <li><label for="goal">Workouts per week</label><select id="goal">${[1, 2, 3, 4, 5, 6, 7].map(n => `<option ${n === (S.settings.goal ?? 3) ? 'selected' : ''}>${n}</option>`).join('')}</select></li></ul>
     <h3>Defaults</h3>
     <form class="defaults">
       <label><span>rep range</span><input name="repMin" aria-label="minimum reps" inputmode="numeric" value="${S.settings.repMin}">–<input name="repMax" aria-label="maximum reps" inputmode="numeric" value="${S.settings.repMax}"></label>
@@ -670,6 +702,7 @@ app.addEventListener('change', ev => {
     d.exercises = t.checked ? d.exercises.concat(id) : d.exercises.filter(x => x !== id); save();
   }
   else if (t.id === 'theme') { S.settings.theme = t.value; save(); applyTheme(); }
+  else if (t.id === 'goal') { S.settings.goal = +t.value; save(); }
   else if (t.classList.contains('import')) importFile(t.files[0]);
 });
 
@@ -786,6 +819,7 @@ app.addEventListener('click', ev => {
     if (confirm(`Delete "${d.name}"? Logged sessions stay in history.`)) { S.days = S.days.filter(x => x !== d); S.draft = null; closeForm('#today'); }
   }
   else if (t.dataset.date) showDay(t.dataset.date);
+  else if (t.dataset.trend) { S.ui.trend = t.dataset.trend; render(); }
   else if (t.matches('.part > button')) t.setAttribute('aria-expanded', t.parentNode.classList.toggle('open'));
   else if (c.contains('month')) { monthShift += +t.dataset.d; render(); }
   else if (c.contains('export')) exportData();
@@ -863,10 +897,11 @@ function finish() {
 }
 function saveSession(entries) {
   const d = S.draft, day = currentDay();
-  S.sessions.push({ id: uid(), date: d.date || todayStr(), createdAt: Date.now(), ms: d.startedAt && Date.now() - d.startedAt, dayId: day.id, dayName: day.name, entries });
+  const s = { id: uid(), date: d.date || todayStr(), createdAt: Date.now(), ms: d.startedAt && Date.now() - d.startedAt, dayId: day.id, dayName: day.name, entries };
+  S.sessions.push(s);
   entries.forEach(e => unplan(day, e.exId));
   S.draft = null; closeForm('#today'); scrollTo(0, 0);
-  toast(`Saved ${entries.length} exercise${entries.length > 1 ? 's' : ''} · next targets updated`);
+  showWorkouts(s.dayName, [[s, 'workout saved · next targets updated']]);
 }
 
 function exportData() {

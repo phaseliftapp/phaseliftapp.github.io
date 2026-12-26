@@ -23,12 +23,14 @@ The trend chart uses estimated 1-rep max (Epley), so different weight × rep com
 - Create a routine (name + exercises), open it from the Workout screen or start the one that is up next; rename or delete it under **edit**
 - Add or remove exercises mid-workout; at finish, choose to update the routine or keep the change to that workout only
 - Each exercise has a coloured body-part icon on a line that fills in as you tick sets; tap an exercise for past sets, rest time, off day and adding or removing sets
-- Workout timer from start to finish, saved in history
+- Workout timer from start to finish, saved in history; finishing shows time, sets, total weight and new bests
+- A weekly goal on the first page (set it in settings); tap a trained day to see its workout
+- Your last two results stand beside each set
 - Rest countdown after each ticked set, with a rest time per exercise and a default in settings
 - ~75 built-in exercises with search (aliases like "rdl", "ohp"), plus custom exercises
 - Weights prefilled with next week's target; in-progress workouts survive a refresh
 - Per-exercise rep range, weight step, and manual "next weight" override
-- Stats: calendar of gym days, and for the last 4 weeks a hexagon body heat map (cool = lacking, warm = trained) with sets, volume and strength change per body part; tap one to see its sub-muscles
+- Stats: weight, sets or time per week for 12 weeks, calendar of gym days, and for the last 4 weeks a hexagon body heat map (cool = lacking, warm = trained) with sets, volume and strength change per body part; tap one to see its sub-muscles
 - History, strength trend chart per exercise, JSON export / import
 - Light and dark mode (follows your device, or pick one in settings), works at phone width
 - Installs as an app from the browser (**Add to Home Screen**) and opens without a connection

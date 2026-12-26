@@ -45,7 +45,7 @@
   --lift: inset 0 1px 0 rgba(255, 255, 255, .09), 0 6px 20px rgba(0, 0, 0, .35);
 }
 .dark .sheet { --bg: #17181c; --card: #282a30; } /* one level above the page */
-.next, .day-name, .items, .ex, .add, ul.plain, .sess, .cal, .body, .chart, .how { box-shadow: var(--lift); }
+.next, .day-name, .items, .ex, .add, ul.plain, .sess, .cal, .body, .chart, .how, .trend, .nums { box-shadow: var(--lift); }
 .sess ul.plain { box-shadow: none; }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -152,7 +152,14 @@ input[type="checkbox"] { accent-color: var(--tint); width: 20px; height: 20px; v
 .set .del-set::after { content: ""; position: absolute; inset: -4px -14px -4px -7px; }
 
 /* first page: this week, up next, other routines */
-.week { display: grid; grid-template-columns: repeat(7, 1fr); margin: 0 0 18px; font-size: 15px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.week { display: grid; grid-template-columns: repeat(7, 1fr); margin: 0 0 16px; font-size: 15px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* weekly goal: one piece per workout */
+.goal { display: flex; align-items: baseline; justify-content: space-between; }
+.goal span { color: var(--muted); font-size: 15px; font-weight: 400; letter-spacing: 0; }
+.goal b { color: var(--fg); }
+.goal-bar { display: flex; gap: 6px; margin: 0 0 20px; }
+.goal-bar i { flex: 1; height: 4px; border-radius: 2px; background: var(--done); }
+.goal-bar .on { background: var(--up); }
 .week div { display: grid; justify-items: center; gap: 6px; }
 .week i { font-size: 12px; font-style: normal; }
 .week span, .week button { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--done); }
@@ -261,7 +268,7 @@ h3 .icon { width: 30px; height: 30px; }
 
 .sets { margin: 6px 0 2px; }
 .set { padding: 3px 0; position: relative; isolation: isolate; }
-.row, .prev p { display: grid; grid-template-columns: 14px minmax(0, 1fr) 10px minmax(0, 1fr) 40px 14px; align-items: center; column-gap: 8px; }
+.row { display: grid; grid-template-columns: 14px minmax(0, 1fr) 10px minmax(0, 1fr) 40px 14px; align-items: center; column-gap: 8px; }
 /* band that sweeps from the checkbox (right) to the left edge when a set is ticked */
 .set::before {
   content: ""; position: absolute; inset: 1px -6px; z-index: -1; border-radius: 10px;
@@ -285,20 +292,15 @@ h3 .icon { width: 30px; height: 30px; }
 .set .done-set:active { transform: scale(.92); }
 .set .done-set:disabled { opacity: .35; cursor: default; transform: none; }
 .set.done .done-set { background: var(--c); color: #fff; }
-/* previous sets: slide down under the row, in its weight and reps columns */
-.prev { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows .3s cubic-bezier(.2, .7, .2, 1), opacity .2s, visibility .3s; }
-.ex.open .prev { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
-.prev > div { overflow: hidden; }
-.prev p { margin: 0; padding: 2px 0; font-size: 14px; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
-.prev p:first-child { padding-top: 5px; }
-.prev p:last-child { padding-bottom: 5px; }
-.prev span:first-child { grid-column: 2; }
-.prev span:last-child { grid-column: 4; }
+/* the last two results of a set, in their own column */
+.has-last .row { grid-template-columns: 14px 62px minmax(0, 1fr) 8px minmax(0, 1fr) 40px 14px; column-gap: 6px; }
+.last { color: var(--muted); font-size: 12.5px; line-height: 1.35; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.last span { display: block; }
+.has-last .w, .has-last .r { padding-inline: 4px; }
 @media (max-width: 350px) {
-  .row, .prev p { column-gap: 5px; }
-  .set .w, .set .r { padding-inline: 4px; }
+  .row, .has-last .row { column-gap: 4px; }
+  .set .w, .set .r { padding-inline: 1px; }
 }
-@media (prefers-reduced-motion: reduce) { .prev { transition: none; } }
 .ex-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 15px; margin-top: 8px; }
 .ex-foot .check { color: var(--muted); }
 .rest-pick { color: var(--muted); }
@@ -363,6 +365,18 @@ ul.plain.rows li { padding: 0; }
 .cal-grid .today { box-shadow: inset 0 0 0 1.5px var(--faint); color: var(--fg); }
 .cal-grid .on { align-content: center; color: var(--fg); font-size: 14px; font-weight: 600; line-height: 1; }
 .cal-grid .on::after { width: 14px; height: 14px; margin-bottom: -2px; }
+/* weekly trend: bars, then what they count */
+.trend { padding: 14px 16px 16px; border-radius: 12px; background: var(--card); }
+.trend p { margin: 0; color: var(--muted); font-size: 15px; }
+.trend b { color: var(--fg); font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
+.bars { display: flex; align-items: flex-end; gap: 7px; height: 96px; margin: 14px 0 6px; }
+.bars i { flex: 1; min-height: 2px; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--fg) 24%, var(--card)); }
+.bars i:last-child { background: var(--fg); }
+.trend .axis { display: flex; justify-content: space-between; font-size: 12px; }
+.pick { display: flex; margin: 14px 0 0; padding: 2px; border-radius: 9px; background: var(--fill); }
+.pick button { flex: 1; min-height: 34px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.pick [aria-pressed="true"] { background: var(--card); color: var(--fg); box-shadow: 0 1px 3px rgba(0, 0, 0, .15); }
+.dark .pick [aria-pressed="true"] { background: #4d515a; }
 /* heat map: five steps from cool (lacking) to warm (trained) */
 .figures { display: flex; justify-content: center; gap: 12px; margin: 4px 0 16px; }
 .heat-bar { display: flex; align-items: center; gap: 3px; margin: 0 0 12px; font-size: 13px; color: var(--muted); }
@@ -455,6 +469,10 @@ dialog button:not([hidden]) { display: block; width: 100%; min-height: 44px; }
 .sheet h3 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; line-height: 44px; padding-left: 16px; }
 .sheet button:not([hidden]) { width: auto; padding: 0 16px 0 20px; }
 .sheet .sub { margin: 0 0 10px; }
+.nums { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 0 12px; padding: 12px 0; border-radius: 16px; background: var(--card); text-align: center; }
+.nums div + div { border-left: .5px solid var(--line); }
+.nums b { display: block; font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+.nums span { color: var(--muted); font-size: 13px; }
 .sheet .items { margin: 0 0 16px; }
 .sheet .items p { margin: 0; color: inherit; font-size: 17px; }
 .sheet .items .sub { margin: 0; }
