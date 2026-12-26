@@ -466,7 +466,8 @@ dialog button:not([hidden]) { display: block; width: 100%; min-height: 44px; }
 @starting-style { .sheet[open] { transform: translateY(100%); } .sheet[open]::backdrop { opacity: 0; } }
 .sheet form { display: grid; grid-template: auto minmax(0, 1fr) / 1fr auto; gap: 0; align-items: center; max-height: 82dvh; }
 .sheet form > div { grid-column: 1 / -1; align-self: stretch; overflow-y: auto; overscroll-behavior: contain; padding: 6px 16px env(safe-area-inset-bottom); }
-.sheet h3 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; line-height: 44px; padding-left: 16px; }
+.sheet h3 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; line-height: 44px; padding-left: 16px; outline: none; } /* takes the focus on opening, so the iPhone doesn't outline the button */
+.sheet button:focus-visible { outline-offset: -4px; }
 .sheet button:not([hidden]) { width: auto; padding: 0 16px 0 20px; }
 .sheet .sub { margin: 0 0 10px; }
 .nums { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 0 12px; padding: 12px 0; border-radius: 16px; background: var(--card); text-align: center; }

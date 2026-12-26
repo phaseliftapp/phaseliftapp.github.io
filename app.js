@@ -291,10 +291,10 @@ function showDay(date) {
 }
 // the sheet: [session, line above it] for a day, or for the workout you just finished
 function showWorkouts(title, list) {
-  const dlg = $('#day'), box = (n, unit) => `<div><b>${n}</b><span>${unit}</span></div>`;
+  const dlg = $('#day'), box = (n, unit) => `<div><b>${n}</b><span>${unit}${n === 1 ? '' : 's'}</span></div>`, min = s => s.ms ? Math.max(1, Math.round(s.ms / 60000)) : '–';
   $('h3', dlg).textContent = title;
   $('div', dlg).innerHTML = list.map(([s, text]) => `<p class="sub">${esc(text)}</p>
-    <div class="nums">${box(s.ms ? Math.max(1, Math.round(s.ms / 60000)) : '–', 'minutes')}${box(totals([s]).sets, 'sets')}${box(whole(totals([s]).weight), 'kg lifted')}</div>
+    <div class="nums">${box(min(s), 'minute')}${box(totals([s]).sets, 'set')}<div><b>${whole(totals([s]).weight)}</b><span>kg lifted</span></div></div>
     <ul class="items">${s.entries.map(e => exItem(e.exId, `<b>${esc(exById(e.exId).name)}</b>`, e.off ? 'off day' : isBest(s, e) ? '<span class="t-up">↑ new best</span>' : '', e.sets)).join('')}</ul>`).join('');
   dlg.showModal(); $('div', dlg).scrollTop = 0;
 }
